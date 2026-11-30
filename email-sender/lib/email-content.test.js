@@ -29,7 +29,7 @@ const branding = {
   },
 };
 
-test('raw SES HTML wrapper uses a responsive cardless email shell', () => {
+test('raw SES HTML wrapper uses a responsive hairline card shell on a warm canvas', () => {
   const raw = createRawEmail({
     from: 'Reports <reports@example.com>',
     to: ['user@example.com'],
@@ -46,32 +46,28 @@ test('raw SES HTML wrapper uses a responsive cardless email shell', () => {
   );
   assert.match(
     raw,
-    /class="email-gutter" align="center" style="padding: 0;"/
+    /class="email-gutter" align="center" style="padding: 18px 14px;"/
   );
-  assert.match(raw, /background: #ffffff/);
-  // Cardless layout: max-width caps line length but no card border or radius.
-  assert.match(raw, /max-width: 680px/);
-  assert.doesNotMatch(raw, /border:\s*1px solid #e5e7eb/);
-  assert.doesNotMatch(raw, /border-radius:\s*8px/);
-  assert.match(raw, /class="email-content" style="padding: 28px 32px;/);
+  assert.match(raw, /background-color: #f6f5f1/);
+  assert.match(raw, /max-width: 640px/);
+  assert.match(raw, /border: 1px solid #e3dfd3/);
+  assert.match(raw, /border-radius: 6px/);
+  assert.doesNotMatch(raw, /border-top:\s*3px/);
+  assert.match(raw, /class="email-content" align="left" style="padding: 18px 20px;/);
   // Font-family inner quotes must be HTML entities — raw double quotes inside
   // a double-quoted style attribute corrupt the attribute and Gmail drops the
-  // entire style (which is what wiped out padding in Gmail web).
+  // entire style.
   assert.match(raw, /font-family: &quot;Open Sans&quot;,/);
   assert.doesNotMatch(raw, /font-family: "Open Sans"/);
-  assert.match(raw, /padding: 22px 18px !important/);
-  // Mobile readability: descendant selectors must override the inline 16px
-  // body size that markdownToEmailHtml emits, otherwise iPhone Mail renders
-  // body text at the inline size, not the wrapper's mobile-bumped size.
-  assert.match(raw, /\.email-content \{ padding: 22px 18px !important; font-size: 18px !important;/);
-  assert.match(raw, /\.email-content p \{ font-size: 18px !important;/);
-  assert.match(raw, /\.email-content li \{ font-size: 18px !important;/);
-  assert.match(raw, /\.email-content td \{ font-size: 18px !important;/);
+  assert.match(raw, /\.email-gutter \{ padding: 14px 10px !important; \}/);
+  assert.match(raw, /\.email-content \{ padding: 16px 16px !important; \}/);
+  assert.doesNotMatch(raw, /font-size: 18px !important/);
   // Wide briefing tables would otherwise force iOS Mail to scale the entire
   // document down. The mobile media query must hide low-priority cells and
   // tighten the scroll-wrapper margin.
   assert.match(raw, /\.briefing-col-hide-mobile \{ display: none !important; \}/);
-  assert.match(raw, /\.briefing-table-scroll \{ margin: 14px 0 !important; \}/);
+  assert.match(raw, /\.briefing-table-scroll \{ margin: 12px 0 !important; \}/);
+  assert.match(raw, /\.email-kpi-tile \{ display: block !important;/);
   assert.doesNotMatch(raw, /padding-left:\s*25px/);
 });
 
@@ -85,10 +81,10 @@ test('buildEmailBodies escapes custom plain-text messages before rendering HTML'
     /Hi &lt;team&gt;,<br>Use &quot;Dashboard&quot; &amp; reply\./
   );
   assert.doesNotMatch(bodies.htmlBody, /Hi <team>/);
-  assert.match(bodies.htmlBody, /max-width: 680px/);
+  assert.match(bodies.htmlBody, /max-width: 640px/);
 });
 
-test('plain report layout starts from the natural left edge', () => {
+test('plain report layout uses the same centered 640px card shell', () => {
   const bodies = buildEmailBodies({
     emailMessage: 'Attached is the latest Admin Dashboard report.',
     emailLayout: 'plain',
@@ -96,9 +92,9 @@ test('plain report layout starts from the natural left edge', () => {
 
   assert.match(
     bodies.htmlBody,
-    /class="email-gutter" align="left" style="padding: 0;"/
+    /class="email-gutter" align="center" style="padding: 18px 14px;"/
   );
-  assert.doesNotMatch(bodies.htmlBody, /max-width: 680px/);
+  assert.match(bodies.htmlBody, /max-width: 640px/);
 });
 
 test('buildEmailBodies preserves trusted briefing HTML documents with text fallback', () => {
@@ -228,6 +224,24 @@ test('branded rendering surrounds the canonical base body in the specified order
   assert.ok(linkIndex < buttonIndex);
   assert.ok(buttonIndex < footerIndex);
   assert.equal(bodies.htmlBody.match(/Report\.pdf/gu)?.length, 1);
+  // Branded emails reuse the single outer .email-gutter without nesting.
+  assert.equal(bodies.htmlBody.match(/class="email-gutter"/gu)?.length, 1);
+  assert.match(bodies.htmlBody, />PDF<\/span>/);
+  assert.match(bodies.htmlBody, /Download &rarr;/);
+});
+
+test('branded CTA button switches to dark ink on light accent colors', () => {
+  const darkAccent = buildEmailBodies({
+    branding: { ...branding, accentColor: '#1a6ef4' },
+    emailMessage: 'Author message',
+  });
+  const lightAccent = buildEmailBodies({
+    branding: { ...branding, accentColor: '#a7f3d0' },
+    emailMessage: 'Author message',
+  });
+
+  assert.match(darkAccent.htmlBody, /color: #ffffff;[^"]*">Open app<\/a>/);
+  assert.match(lightAccent.htmlBody, /color: #16150f;[^"]*">Open app<\/a>/);
 });
 
 test('branded rendering escapes customer-authored values and attributes', () => {
@@ -281,6 +295,7 @@ test('empty optional brand sections do not add empty content blocks', () => {
 
   assert.equal(rendered.textBody, 'Respark Reports\n\nAuthor message');
   assert.doesNotMatch(rendered.htmlBody, /href=/u);
+  assert.match(rendered.htmlBody, /color: #1a6ef4;[^"]*">Respark Reports<\/span>/u);
 });
 
 test('HTML insertion falls back to the opening html tag when head and body are absent', () => {
