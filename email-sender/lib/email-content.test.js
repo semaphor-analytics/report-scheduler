@@ -212,9 +212,14 @@ test('branded rendering surrounds the canonical base body in the specified order
     ].join('\n\n')
   );
 
+  // The hidden inbox preview line comes first and holds the message alone.
+  const preview = bodies.htmlBody.match(
+    /<body[^>]*><div style="display: none;[^"]*">([^<&]*)(?:&#847;&zwnj;&nbsp;)+<\/div>/u
+  );
+  assert.equal(preview?.[1], 'Author message');
   const headerIndex = bodies.htmlBody.indexOf('Respark Reports');
   const introIndex = bodies.htmlBody.indexOf('Hello team,<br>Your report is ready.');
-  const authorIndex = bodies.htmlBody.indexOf('Author message');
+  const authorIndex = bodies.htmlBody.indexOf('Author message', introIndex);
   const linkIndex = bodies.htmlBody.indexOf('Report.pdf');
   const buttonIndex = bodies.htmlBody.indexOf('Open app');
   const footerIndex = bodies.htmlBody.indexOf('Prepared for Respark.');
@@ -228,6 +233,29 @@ test('branded rendering surrounds the canonical base body in the specified order
   assert.equal(bodies.htmlBody.match(/class="email-gutter"/gu)?.length, 1);
   assert.match(bodies.htmlBody, />PDF<\/span>/);
   assert.match(bodies.htmlBody, /Download &rarr;/);
+});
+
+test('branded emails open with a hidden inbox preview of the message alone', () => {
+  const longMessage = `Hi team,\n\nSharing this dashboard. ${'Revenue held steady across regions this week. '.repeat(6)}`;
+  const branded = buildEmailBodies({
+    branding,
+    emailMessage: longMessage,
+    emailLayout: 'plain',
+    downloadLinks: [{ name: 'Report.pdf', url: 'https://example.test/report.pdf' }],
+  });
+  const preview = branded.htmlBody.match(
+    /<body[^>]*><div style="display: none;[^"]*">([^<&]*)(?:&#847;&zwnj;&nbsp;)+<\/div>/u
+  )?.[1];
+  assert.ok(preview?.startsWith('Hi team, Sharing this dashboard. Revenue held steady'));
+  assert.equal(preview.length, 150);
+  assert.ok(preview.endsWith('...'));
+  assert.ok(!preview.includes('Download links'));
+  // The text part is unchanged: no preview line there.
+  assert.ok(branded.textBody.startsWith('Respark Reports\n\nHello team,'));
+
+  // Unbranded emails already start with the message: no preview line.
+  const unbranded = buildEmailBodies({ emailMessage: longMessage, emailLayout: 'plain' });
+  assert.doesNotMatch(unbranded.htmlBody, /<div style="display: none;/u);
 });
 
 test('branded CTA button switches to dark ink on light accent colors', () => {
@@ -275,7 +303,10 @@ test('branded renderer handles a full HTML document without a body tag', () => {
     emailLayout: 'plain',
   });
 
-  assert.match(rendered.htmlBody, /<style>@media[^<]*<\/style><\/head><table role="presentation"/u);
+  assert.match(
+    rendered.htmlBody,
+    /<style>@media[^<]*<\/style><\/head><div style="display: none;[^"]*">Author message(?:&#847;&zwnj;&nbsp;)+<\/div><table role="presentation"/u
+  );
   assert.match(
     rendered.htmlBody,
     /Prepared for Respark\.<\/td><\/tr><\/table><\/td><\/tr><\/table><\/td><\/tr><\/table><\/html>$/u

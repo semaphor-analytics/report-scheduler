@@ -408,10 +408,33 @@ function buildExternalBrandSuffixHtml(branding) {
   ].join('');
 }
 
+// Inbox preview line (preheader). Mail apps show the first text of the body
+// as the snippet under the subject. A branded email starts with the brand
+// name and intro in table cells with nothing between them, so the snippet
+// read "Respark ReportsHello,". A hidden first line puts the start of the
+// message there instead; the padding after it stops apps reading on into the
+// body. Unbranded emails already start with the message.
+const EMAIL_PREVIEW_MAX_CHARACTERS = 150;
+const EMAIL_PREVIEW_PADDING = '&#847;&zwnj;&nbsp;'.repeat(60);
+
+function buildEmailPreviewHtml(text) {
+  const collapsed = String(text || '').replace(/\s+/gu, ' ').trim();
+  if (!collapsed) {
+    return '';
+  }
+  const preview =
+    collapsed.length > EMAIL_PREVIEW_MAX_CHARACTERS
+      ? `${collapsed.slice(0, EMAIL_PREVIEW_MAX_CHARACTERS - 3).trimEnd()}...`
+      : collapsed;
+  return `<div style="display: none; max-height: 0; max-width: 0; overflow: hidden; opacity: 0; mso-hide: all; font-size: 1px; line-height: 1px; color: ${EMAIL_CANVAS_BG};">${escapeHtml(preview)}${EMAIL_PREVIEW_PADDING}</div>`;
+}
+
 function renderBrandedEmail({
   branding,
   baseTextBody,
   baseHtmlBody,
+  // The message alone, without download links; defaults to the text body.
+  previewText = baseTextBody,
 }) {
   const textSegments = [
     branding.fromName,
@@ -454,7 +477,10 @@ function renderBrandedEmail({
 
   return {
     textBody: textSegments.join('\n\n'),
-    htmlBody,
+    htmlBody: insertHtmlAfterBodyOpen(
+      htmlBody,
+      buildEmailPreviewHtml(previewText)
+    ),
   };
 }
 
@@ -470,6 +496,7 @@ function buildEmailBodies(input) {
     baseTextBody: baseBodies.textBody,
     baseHtmlBody: baseBodies.htmlBody,
     emailLayout: baseInput.emailLayout,
+    previewText: baseInput.emailTextMessage || baseInput.emailMessage || '',
   });
 }
 
