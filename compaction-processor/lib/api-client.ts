@@ -95,3 +95,32 @@ export async function rejectExportResponse(response: Response, fallback: string)
   if (response.status >= 400 && response.status < 500) throw new ExportQueryRejectedError(message);
   throw new Error(message);
 }
+
+/**
+ * The export's query and formatting, read from the app by job id
+ * (`GET /api/v1/exports/internal/jobs/[jobId]/config`). They never ride in
+ * the Step Functions input, which AWS caps at 256 KB. A 4xx (job gone,
+ * expired, or unreadable) ends the export without retries.
+ */
+export async function fetchExportJobConfig(
+  jobId: string,
+  url: string,
+  apiKey: string,
+): Promise<{ cardConfig: Record<string, unknown>; formatting: unknown }> {
+  const response = await fetch(
+    `${url}/api/v1/exports/internal/jobs/${encodeURIComponent(jobId)}/config`,
+    { headers: { 'X-API-Key': apiKey } },
+  );
+  if (!response.ok) {
+    const message = `Failed to read export job config (${response.status}): ${await response.text()}`;
+    if (response.status >= 400 && response.status < 500) throw new ExportQueryRejectedError(message);
+    throw new Error(message);
+  }
+  const body: unknown = await response.json();
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Error('Invalid export job config response.');
+  const { cardConfig, formatting } = body as Record<string, unknown>;
+  if (!cardConfig || typeof cardConfig !== 'object' || Array.isArray(cardConfig)) {
+    throw new Error('Export job config response is missing cardConfig.');
+  }
+  return { cardConfig: cardConfig as Record<string, unknown>, formatting };
+}

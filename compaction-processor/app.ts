@@ -11,7 +11,7 @@
 
 import type { CompactionInput, CompactionResult, ChunkResult, MatrixCompactionInput } from './types';
 import { compactMatrixExport } from './lib/matrix-compaction';
-import { updateJobStatus, completeJob, ExportQueryRejectedError } from './lib/api-client';
+import { updateJobStatus, completeJob, fetchExportJobConfig, ExportQueryRejectedError } from './lib/api-client';
 import { compactChunks, cleanupChunks, type CompactionOutput } from './lib/compactor';
 import { resolveCompactionFooter, resolveCompactionTotals } from './lib/footer';
 import { fetchObjectText, fetchRawTemporalClassificationByKey } from './lib/s3-client';
@@ -126,6 +126,10 @@ export async function handler(
   console.log(`Starting compaction for job ${jobId}`);
 
   try {
+    // The query and formatting come from the app by job id, never the
+    // Step Functions input (256 KB at most).
+    const jobConfig = await fetchExportJobConfig(jobId, SEMAPHOR_APP_URL, LAMBDA_API_KEY);
+
     // 1. Update job status to 'compacting'
     await updateJobStatus({
       jobId,
@@ -185,11 +189,11 @@ export async function handler(
     const chunksWithRawTemporalEvidenceKeys = successfulChunks.filter(
       (result) => result.rawTemporalClassificationKey !== undefined,
     );
-    const formatting: TableExportFormatting = parseTableExportFormatting(event.formatting);
+    const formatting: TableExportFormatting = parseTableExportFormatting(jobConfig.formatting);
     const fileFormat = formatting.fileFormat ?? 'csv';
     const rawTemporalEvidenceRequired = requiresRawTemporalSqlChunkEvidence({
       formatting,
-      queryPayload: event.cardConfig,
+      queryPayload: jobConfig.cardConfig,
     });
     if (rawTemporalEvidenceRequired) {
       if (chunksWithRawTemporalEvidence.length !== successfulChunks.length) {
@@ -260,7 +264,7 @@ export async function handler(
     const totalsInput = {
       tableTotalsRequest: event.tableTotalsRequest,
       chunkResults,
-      formatting: event.formatting,
+      formatting: jobConfig.formatting,
       totalRows,
     };
     const xlsxSheetKeys: string[] = [];

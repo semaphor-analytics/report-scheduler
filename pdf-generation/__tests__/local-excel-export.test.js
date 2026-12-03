@@ -138,6 +138,9 @@ function sqlOrders({ emptyFrom, emptyTo }) {
 /** The app's internal API and query route, as the workers call them. */
 function stubApp({ shape, totalRows, chunkSize }) {
   const chunks = new Map();
+  // The job row's query and formatting, served by the config route; the
+  // dispatch carries ids only, as the app sends it.
+  let job;
   const calls = { queries: 0, complete: [], fail: [] };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const fetch = vi.fn(async (url, init = {}) => {
@@ -161,23 +164,25 @@ function stubApp({ shape, totalRows, chunkSize }) {
         ...(body.tableTotalsRequest ? { tableTotalsByColumnId: { revenue: '9000.00' } } : {}),
       });
     }
+    if (pathname === `/api/v1/exports/internal/jobs/${JOB}/config`) return job ? json(job) : json({ error: 'Export unavailable' }, 404);
     if (pathname === `/api/v1/exports/internal/jobs/${JOB}`) return json({ success: true });
     if (pathname === `/api/v1/exports/internal/jobs/${JOB}/complete`) { calls.complete.push(body); return json({ success: true }); }
     if (pathname === `/api/v1/exports/internal/jobs/${JOB}/fail`) { calls.fail.push(body); return json({ success: true }); }
     return json({ error: `unexpected ${pathname}` }, 404);
   });
   const chunkCount = Math.ceil(totalRows / chunkSize);
-  const request = (formatting, totals = true) => ({
-    jobId: JOB,
-    exportToken: 'token-1',
-    chunks: Array.from({ length: chunkCount }, (_, index) => ({
-      chunkId: `chunk-${index + 1}`, chunkNumber: index + 1, chunkSize, isFirstChunk: index === 0,
-    })),
-    cardConfig: shape.cardConfig ?? { resultOwner: 'config', cardType: 'table' },
-    formatting,
-    ...(totals ? { tableTotalsRequest: TOTALS_REQUEST } : {}),
-  });
-  return { fetch, calls, chunks, request };
+  const request = (formatting, totals = true) => {
+    job = { cardConfig: shape.cardConfig ?? { resultOwner: 'config', cardType: 'table' }, formatting };
+    return {
+      jobId: JOB,
+      exportToken: 'token-1',
+      chunks: Array.from({ length: chunkCount }, (_, index) => ({
+        chunkId: `chunk-${index + 1}`, chunkNumber: index + 1, chunkSize, isFirstChunk: index === 0,
+      })),
+      ...(totals ? { tableTotalsRequest: TOTALS_REQUEST } : {}),
+    };
+  };
+  return { fetch, calls, chunks, request, job: () => job };
 }
 
 function entries(bytes) {
@@ -269,8 +274,8 @@ describe('background Excel export (Phase 3)', () => {
     const app = stubApp({ shape, totalRows: 20, chunkSize: 10 });
     vi.stubGlobal('fetch', app.fetch);
     const request = app.request(shape.formatting('xlsx'));
-    const input = (chunk) => ({ ...chunk, jobId: JOB, exportToken: 'token-1', cardConfig: request.cardConfig,
-      formatting: request.formatting, tableTotalsRequest: chunk.isFirstChunk ? TOTALS_REQUEST : null });
+    const input = (chunk) => ({ ...chunk, jobId: JOB, exportToken: 'token-1',
+      tableTotalsRequest: chunk.isFirstChunk ? TOTALS_REQUEST : null });
     const fresh = await Promise.all(request.chunks.map((chunk) => handlers.chunkHandler(input(chunk))));
     const queries = app.calls.queries;
 
@@ -285,7 +290,7 @@ describe('background Excel export (Phase 3)', () => {
       xlsxSheetKey: fresh[0].xlsxSheetKey,
     });
     await handlers.compactionHandler({ jobId: JOB, exportToken: 'token-1', chunkResults: [replay, fresh[1]],
-      cardConfig: request.cardConfig, formatting: request.formatting, tableTotalsRequest: TOTALS_REQUEST });
+      tableTotalsRequest: TOTALS_REQUEST });
     expect(app.calls.complete).toHaveLength(1);
   });
 
@@ -307,11 +312,10 @@ describe('background Excel export (Phase 3)', () => {
     vi.stubGlobal('fetch', app.fetch);
     const request = app.request(shape.formatting('xlsx'));
     const results = await Promise.all(request.chunks.map((chunk) => handlers.chunkHandler({ ...chunk, jobId: JOB,
-      exportToken: 'token-1', cardConfig: request.cardConfig, formatting: request.formatting,
-      tableTotalsRequest: chunk.isFirstChunk ? TOTALS_REQUEST : null })));
+      exportToken: 'token-1', tableTotalsRequest: chunk.isFirstChunk ? TOTALS_REQUEST : null })));
 
     await expect(handlers.compactionHandler({ jobId: JOB, exportToken: 'token-1', chunkResults: await tamper(results),
-      cardConfig: request.cardConfig, formatting: request.formatting, tableTotalsRequest: TOTALS_REQUEST })).rejects.toThrow();
+      tableTotalsRequest: TOTALS_REQUEST })).rejects.toThrow();
     expect(app.calls.complete).toEqual([]);
     await expect(finalWorkbook()).rejects.toMatchObject({ code: 'ENOENT' });
   });
@@ -385,7 +389,7 @@ describe('a SQL table with a cleanup step, exported in chunks (Phase 6)', () => 
     await runLocalChunkedExport(request, { handlers, maxConcurrency: 4 });
 
     const all = cleanup(Array.from({ length: SOURCE_ROWS }, (_, index) => source(index)));
-    const formatter = prepareTableExport({ formatting: parseTableExportFormatting(formatting('xlsx')), cardType: 'table', queryPayload: request.cardConfig });
+    const formatter = prepareTableExport({ formatting: parseTableExportFormatting(formatting('xlsx')), cardType: 'table', queryPayload: app.job().cardConfig });
     const content = formatter.format({ records: all, columns, resultColumns: columns, pivotResultKind: 'not_pivot' });
     expect(entries(await finalWorkbook())).toEqual(entries(encodeTableExportWorkbook('Orders', content, undefined)));
     expect(app.calls.complete).toEqual([expect.objectContaining({ totalRows: SOURCE_ROWS - 1 })]);

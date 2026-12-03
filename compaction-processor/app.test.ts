@@ -6,6 +6,7 @@ jest.unstable_mockModule('./lib/api-client', () => ({
     readonly retryable = false;
   },
   completeJob: jest.fn(),
+  fetchExportJobConfig: jest.fn(),
   rejectExportResponse: jest.fn(),
   updateJobStatus: jest.fn(),
 }));
@@ -19,7 +20,16 @@ jest.unstable_mockModule('./lib/s3-client', () => ({
 }));
 
 const { handler } = await import('./app');
-const { completeJob, updateJobStatus } = await import('./lib/api-client');
+const { completeJob, fetchExportJobConfig, updateJobStatus } = await import('./lib/api-client');
+
+/** A table job's input, with the query and formatting its config route serves. */
+type JobInput = CompactionInput & { cardConfig: Record<string, unknown>; formatting: unknown };
+
+/** Compacts a table job: the worker reads the query and formatting from the app by job id, never the input. */
+function compact({ cardConfig, formatting, ...input }: JobInput) {
+  jest.mocked(fetchExportJobConfig).mockResolvedValue({ cardConfig, formatting });
+  return handler(input);
+}
 const { cleanupChunks, compactChunks } = await import('./lib/compactor');
 const { fetchRawTemporalClassificationByKey } = await import('./lib/s3-client');
 
@@ -94,7 +104,7 @@ function createRawTemporalChunk(
   };
 }
 
-function createDeclaredSqlInput(chunkResults: ChunkResult[]): CompactionInput {
+function createDeclaredSqlInput(chunkResults: ChunkResult[]): JobInput {
   return {
     jobId: 'job-1',
     exportToken: 'token',
@@ -125,7 +135,7 @@ describe('compaction handler table totals', () => {
   });
 
   it('appends one footer without changing the analytical row count', async () => {
-    await handler({
+    await compact({
       jobId: 'job-1',
       exportToken: 'token',
       cardConfig: {},
@@ -206,6 +216,7 @@ describe('compaction handler table totals', () => {
       ],
     });
 
+    expect(fetchExportJobConfig).toHaveBeenCalledWith('job-1', expect.any(String), expect.any(String));
     expect(compactChunks).toHaveBeenCalledWith({
       jobId: 'job-1',
       chunkKeys: ['001.csv', '002.csv'],
@@ -221,9 +232,16 @@ describe('compaction handler table totals', () => {
     ]);
   });
 
+  it('stops before compacting when the job config cannot be read', async () => {
+    jest.mocked(fetchExportJobConfig).mockRejectedValue(new Error('Export unavailable'));
+    await expect(handler({ jobId: 'job-1', exportToken: 'token', chunkResults: [] })).rejects.toThrow('Export unavailable');
+    expect(updateJobStatus).not.toHaveBeenCalled();
+    expect(compactChunks).not.toHaveBeenCalled();
+  });
+
   it('fails closed when any completed chunk lacks its durable object key', async () => {
     await expect(
-      handler({
+      compact({
         jobId: 'job-1',
         exportToken: 'token',
         cardConfig: {},
@@ -244,7 +262,7 @@ describe('compaction handler table totals', () => {
 
   it('requires the totals map and sidecar on the same first chunk result', async () => {
     await expect(
-      handler({
+      compact({
         jobId: 'job-1',
         exportToken: 'token',
         cardConfig: {},
@@ -296,7 +314,7 @@ describe('compaction handler table totals', () => {
         columns: { occurred_at: 'instant' },
       });
 
-    await handler(
+    await compact(
       createDeclaredSqlInput([
         createRawTemporalChunk(1, 'empty'),
         createRawTemporalChunk(2, 'instant', 20),
@@ -325,7 +343,7 @@ describe('compaction handler table totals', () => {
       });
 
     await expect(
-      handler(
+      compact(
         createDeclaredSqlInput([
           createRawTemporalChunk(1, 'date'),
           createRawTemporalChunk(2, 'instant', 20),
@@ -343,7 +361,7 @@ describe('compaction handler table totals', () => {
       .mockRejectedValue(new Error('NoSuchKey'));
 
     await expect(
-      handler(
+      compact(
         createDeclaredSqlInput([createRawTemporalChunk(1, 'date')]),
       ),
     ).rejects.toThrow('NoSuchKey');
@@ -358,7 +376,7 @@ describe('compaction handler table totals', () => {
       .mockResolvedValue({ version: 1, columns: { occurred_at: 'wrong' } });
 
     await expect(
-      handler(
+      compact(
         createDeclaredSqlInput([createRawTemporalChunk(1, 'date')]),
       ),
     ).rejects.toThrow();
@@ -376,7 +394,7 @@ describe('compaction handler table totals', () => {
       });
 
     await expect(
-      handler(
+      compact(
         createDeclaredSqlInput([createRawTemporalChunk(1, 'date')]),
       ),
     ).rejects.toThrow('does not match its durable sidecar');

@@ -15,6 +15,7 @@ import { processMatrixBatch, type MatrixBatchInput, type MatrixBatchResult } fro
 import {
   queryData,
   fetchChunkStatus,
+  fetchExportJobConfig,
   updateChunkStatus,
   ExportQueryRejectedError,
 } from './lib/api-client';
@@ -92,8 +93,6 @@ export async function handler(event: ChunkInput | MatrixBatchInput): Promise<Chu
     isFirstChunk,
     jobId,
     exportToken,
-    cardConfig: queryPayload,
-    formatting: rawFormatting,
     tableTotalsRequest: rawTableTotalsRequest,
   } = event;
 
@@ -101,6 +100,10 @@ export async function handler(event: ChunkInput | MatrixBatchInput): Promise<Chu
 
   let mayMarkChunkFailed = false;
   try {
+    // The query and formatting come from the app by job id, never the
+    // Step Functions input (256 KB at most).
+    const { cardConfig: queryPayload, formatting: rawFormatting } =
+      await fetchExportJobConfig(jobId, SEMAPHOR_APP_URL, LAMBDA_API_KEY);
     const formatting = parseTableExportFormatting(rawFormatting);
     const fileFormat = formatting.fileFormat ?? 'csv';
     // A chunk replayed after completion returns its stored fingerprint, never

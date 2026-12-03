@@ -90,8 +90,6 @@
         "isFirstChunk.$": "$$.Map.Item.Value.isFirstChunk",
         "jobId.$": "$.jobId",
         "exportToken.$": "$.exportToken",
-        "cardConfig.$": "$.cardConfig",
-        "formatting.$": "$.formatting",
         "tableTotalsRequest.$": "$$.Map.Item.Value.tableTotalsRequest"
       },
       "ItemProcessor": {

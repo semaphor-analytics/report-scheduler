@@ -14,8 +14,6 @@ function request() {
       { chunkId: 'chunk-1', chunkNumber: 1, chunkSize: 10, isFirstChunk: true },
       { chunkId: 'chunk-2', chunkNumber: 2, chunkSize: 10, isFirstChunk: false },
     ],
-    cardConfig: { resultOwner: 'freeform', sql: 'select 1' },
-    formatting: { delimiter: ',', includeHeaders: true },
   };
 }
 
@@ -131,11 +129,16 @@ describe('local chunked export runner', () => {
     });
 
     expect(chunkHandler).toHaveBeenCalledTimes(2);
-    expect(chunkHandler.mock.calls[0][0]).toMatchObject({
+    // Ids only, as under Step Functions: the workers read the query and
+    // formatting from the app by job id.
+    expect(chunkHandler.mock.calls[0][0]).toEqual({
+      chunkId: 'chunk-1', chunkNumber: 1, chunkSize: 10, isFirstChunk: true,
       jobId: 'job-1',
       exportToken: 'token-1',
       tableTotalsRequest: null,
     });
+    expect(compactionHandler.mock.calls[0][0]).not.toHaveProperty('cardConfig');
+    expect(compactionHandler.mock.calls[0][0]).not.toHaveProperty('formatting');
     expect(compactionHandler).toHaveBeenCalledWith(
       expect.objectContaining({
         jobId: 'job-1',

@@ -35,12 +35,8 @@ export function validateLocalChunkedExportInput(input) {
   if (input.acquisition !== 'continuation' && (!Array.isArray(input.chunks) || input.chunks.length === 0)) {
     throw new Error('chunks must contain at least one chunk');
   }
-  if (!input.cardConfig || typeof input.cardConfig !== 'object') {
-    throw new Error('cardConfig is required');
-  }
-  if (!input.formatting || typeof input.formatting !== 'object') {
-    throw new Error('formatting is required');
-  }
+  // The query and formatting are not in the request: workers read them from
+  // the app by job id, as they do under Step Functions.
   return input;
 }
 
@@ -137,8 +133,6 @@ export async function runLocalChunkedExport(input, options = {}) {
     ...chunk,
     jobId: request.jobId,
     exportToken: request.exportToken,
-    cardConfig: request.cardConfig,
-    formatting: request.formatting,
     tableTotalsRequest:
       chunk.tableTotalsRequest ??
       (chunk.isFirstChunk ? request.tableTotalsRequest ?? null : null),
@@ -165,8 +159,6 @@ export async function runLocalChunkedExport(input, options = {}) {
       jobId: request.jobId,
       exportToken: request.exportToken,
       chunkResults,
-      cardConfig: request.cardConfig,
-      formatting: request.formatting,
       tableTotalsRequest: request.tableTotalsRequest ?? null,
     });
   } catch (error) {

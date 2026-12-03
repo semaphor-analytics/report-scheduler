@@ -6,6 +6,7 @@ jest.unstable_mockModule('./lib/api-client', () => ({
     readonly retryable = false;
   },
   fetchChunkStatus: jest.fn(),
+  fetchExportJobConfig: jest.fn(),
   queryData: jest.fn(),
   updateChunkStatus: jest.fn(),
 }));
@@ -33,6 +34,7 @@ jest.unstable_mockModule('./lib/s3-client', () => ({
 const { handler } = await import('./app');
 const {
   fetchChunkStatus,
+  fetchExportJobConfig,
   queryData,
   updateChunkStatus,
 } = await import('./lib/api-client');
@@ -138,7 +140,16 @@ const rawTemporalFormatting = {
   },
 };
 
-function event(overrides: Partial<ChunkInput> = {}): ChunkInput {
+/**
+ * A chunk's input, with the job's query and formatting served by the app's
+ * config route (the worker reads them by job id, never from the input).
+ */
+function event({
+  cardConfig = { cardType: 'table' },
+  formatting: jobFormatting = formatting,
+  ...overrides
+}: Partial<ChunkInput> & { cardConfig?: Record<string, unknown>; formatting?: unknown } = {}): ChunkInput {
+  jest.mocked(fetchExportJobConfig).mockResolvedValue({ cardConfig, formatting: jobFormatting });
   return {
     chunkId: 'chunk-1',
     chunkNumber: 1,
@@ -146,8 +157,6 @@ function event(overrides: Partial<ChunkInput> = {}): ChunkInput {
     isFirstChunk: true,
     jobId: 'job-1',
     exportToken: 'token',
-    cardConfig: { cardType: 'table' },
-    formatting,
     ...overrides,
   };
 }
@@ -180,6 +189,22 @@ describe('chunk handler table totals', () => {
       columns: [{ field: 'region' }, { field: 'revenue' }],
       tableTotalsByColumnId: { revenue: '9000.00' },
     });
+  });
+
+  it('reads the query and formatting from the app by job id and queries with them', async () => {
+    const cardConfig = { cardType: 'table', marker: 'from-the-job-row' };
+    await handler(event({ cardConfig }));
+    expect(fetchExportJobConfig).toHaveBeenCalledWith('job-1', expect.any(String), expect.any(String));
+    expect(queryData).toHaveBeenCalledWith(expect.objectContaining({ queryPayload: cardConfig }));
+  });
+
+  it('fails without retrying the query when the job config cannot be read', async () => {
+    const { ExportQueryRejectedError } = await import('./lib/api-client');
+    const input = event();
+    jest.mocked(fetchExportJobConfig).mockRejectedValue(new ExportQueryRejectedError('Export unavailable'));
+    await expect(handler(input)).rejects.toThrow('Export unavailable');
+    expect(queryData).not.toHaveBeenCalled();
+    expect(updateChunkStatus).not.toHaveBeenCalled();
   });
 
   it('returns the validated map as first-chunk metadata', async () => {

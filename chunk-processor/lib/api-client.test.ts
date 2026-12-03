@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import {
   ExportQueryRejectedError,
   fetchChunkStatus,
+  fetchExportJobConfig,
   queryData,
 } from './api-client';
 
@@ -127,5 +128,40 @@ describe('fetchChunkStatus', () => {
     await expect(
       fetchChunkStatus('chunk-1', 'https://app.example.com', 'key'),
     ).rejects.toThrow('network unavailable');
+  });
+});
+
+describe('fetchExportJobConfig', () => {
+  const respond = (status: number, body: unknown) => {
+    global.fetch = jest.fn<typeof fetch>().mockResolvedValue({
+      ok: status < 400, status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    } as Response);
+  };
+
+  it('reads the query and formatting by job id with the worker key', async () => {
+    respond(200, { cardConfig: { cardType: 'table' }, formatting: { fileFormat: 'xlsx' } });
+    await expect(fetchExportJobConfig('job/1', 'https://app.example.com', 'key')).resolves.toEqual({
+      cardConfig: { cardType: 'table' }, formatting: { fileFormat: 'xlsx' },
+    });
+    expect(jest.mocked(global.fetch)).toHaveBeenCalledWith(
+      'https://app.example.com/api/v1/exports/internal/jobs/job%2F1/config',
+      { headers: { 'X-API-Key': 'key' } },
+    );
+  });
+
+  it('ends the export on a 4xx and leaves a 5xx retryable', async () => {
+    respond(404, { error: 'Export unavailable' });
+    await expect(fetchExportJobConfig('job-1', 'https://app.example.com', 'key')).rejects.toBeInstanceOf(ExportQueryRejectedError);
+    respond(500, { error: 'Could not read the export job.' });
+    const failure = await fetchExportJobConfig('job-1', 'https://app.example.com', 'key').catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ExportQueryRejectedError);
+  });
+
+  it('refuses a response without a query', async () => {
+    respond(200, { formatting: {} });
+    await expect(fetchExportJobConfig('job-1', 'https://app.example.com', 'key')).rejects.toThrow('missing cardConfig');
   });
 });

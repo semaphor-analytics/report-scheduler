@@ -76,13 +76,13 @@ describe('export state machine retry policy', () => {
     ]);
   });
 
-  // XL-D37: the app dispatches the file format inside `formatting`; the state
-  // machine hands that object unchanged to every chunk and to compaction.
-  it('carries the dispatched formatting, file format included, to every chunk and to compaction', () => {
+  // The dispatch carries ids only: Step Functions caps an execution's input,
+  // and each Map item's, at 256 KB, so the query and formatting (the file
+  // format included, XL-D37) are read from the app by job id.
+  it('hands every chunk ids only, never the query or formatting', () => {
     const { States: states } = JSON.parse(readFileSync(stateMachinePath, 'utf8'));
-    const formatting = { fileFormat: 'xlsx', title: 'Orders', delimiter: ',' };
     const dispatched = {
-      jobId: 'job-1', exportToken: 'token', cardConfig: { cardType: 'table' }, tableTotalsRequest: null, formatting,
+      jobId: 'job-1', exportToken: 'token', tableTotalsRequest: null,
       chunks: [1, 2].map((chunkNumber) => ({ chunkId: `chunk-${chunkNumber}`, chunkNumber, chunkSize: 10, isFirstChunk: chunkNumber === 1, tableTotalsRequest: null })),
     };
     const path = (expression: string, item: Record<string, unknown>) =>
@@ -93,7 +93,10 @@ describe('export state machine retry policy', () => {
       Object.entries(states.ProcessChunks.Parameters as Record<string, string>)
         .map(([key, expression]) => [key.replace(/\.\$$/, ''), path(expression, item)]),
     ));
-    expect(chunkInputs.map((input) => input.formatting)).toEqual([formatting, formatting]);
+    expect(Object.keys(chunkInputs[0]).sort()).toEqual(
+      ['chunkId', 'chunkNumber', 'chunkSize', 'exportToken', 'isFirstChunk', 'jobId', 'tableTotalsRequest'],
+    );
+    expect(chunkInputs[1]).toEqual({ chunkId: 'chunk-2', chunkNumber: 2, chunkSize: 10, isFirstChunk: false, jobId: 'job-1', exportToken: 'token', tableTotalsRequest: null });
     // Compaction receives the whole state: the dispatch plus the chunk results.
     expect(states.ProcessChunks.ResultPath).toBe('$.chunkResults');
     expect(states.ProcessChunks.Next).toBe('CompactAndNotify');

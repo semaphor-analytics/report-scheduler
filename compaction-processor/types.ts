@@ -29,8 +29,7 @@ export interface CompactionInput {
   jobId: string;
   exportToken: string;
   chunkResults: ChunkResult[];
-  cardConfig: Record<string, unknown>;
-  formatting: unknown;
+  /** The query and formatting are read from the app by job id (`fetchExportJobConfig`). */
   tableTotalsRequest?: unknown;
 }
 

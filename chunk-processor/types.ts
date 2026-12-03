@@ -21,9 +21,7 @@ export interface ChunkInput {
   isFirstChunk: boolean;
   jobId: string;
   exportToken: string;
-  /** Historical wire name; this value is the complete query payload envelope. */
-  cardConfig: CardConfig;
-  formatting: unknown;
+  /** The query and formatting are read from the app by job id (`fetchExportJobConfig`). */
   tableTotalsRequest?: unknown;
 }
 
