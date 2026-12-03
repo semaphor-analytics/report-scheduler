@@ -7,7 +7,7 @@ import type {
   QueryResponse,
   ChunkStatusResponse,
 } from '../types';
-import type { FlatTableExportTotalsRequest } from 'react-semaphor/format-utils';
+import { exportQueryFailureReason, type FlatTableExportTotalsRequest } from 'react-semaphor/format-utils';
 
 interface QueryDataParams {
   url: string;
@@ -65,15 +65,60 @@ export async function queryData(params: QueryDataParams): Promise<QueryResponse>
   });
 
   if (!response.ok) {
-    const errorText = await response.text();
-    const message = `Query failed (${response.status}): ${errorText}`;
+    const failure = readQueryFailure(response.status, await response.text());
     if (response.status === 400) {
-      throw new ExportQueryRejectedError(message);
+      throw new ExportQueryRejectedError(failure.message);
     }
-    throw new Error(message);
+    const reason = exportQueryFailureReason({
+      platformError: response.headers?.get('x-vercel-error'),
+      sourceCode: failure.sourceCode,
+    });
+    // A source limit is relayed to MarkFailed in the envelope it reads, and
+    // stays retryable: another attempt may succeed once sibling chunks finish
+    // (export-source-limit SL-D5).
+    if (reason) {
+      throw new Error(JSON.stringify({ error: failure.error, reason, ...(failure.requestId ? { requestId: failure.requestId } : {}) }));
+    }
+    throw new Error(failure.message);
   }
 
   return response.json() as Promise<QueryResponse>;
+}
+
+/** The longest error text relayed: the app stores at most this much as the failure detail (RF-D2). */
+const RELAYED_ERROR_MAX_CHARACTERS = 4_000;
+
+/**
+ * A failed query response, small enough to relay. Step Functions drops an
+ * error cause over 32 KB, and the app's error body carries the whole SQL, so
+ * only its `error` and `requestId` are kept (export-source-limit SL-D8). A body
+ * that isn't the app's JSON (a platform or load balancer page) is kept as text.
+ */
+function readQueryFailure(
+  status: number,
+  text: string,
+): { message: string; error: string; requestId?: string; sourceCode?: unknown } {
+  const body = parseJsonObject(text);
+  const appError = typeof body?.error === 'string' && body.error.trim() ? body.error : null;
+  const error = (appError ?? text).slice(0, RELAYED_ERROR_MAX_CHARACTERS);
+  if (!appError) return { message: `Query failed (${status}): ${error}`, error };
+  const requestId = typeof body?.requestId === 'string' ? body.requestId : undefined;
+  const details = body?.details;
+  return {
+    message: `Query failed (${status}): ${JSON.stringify({ error, ...(requestId ? { requestId } : {}) })}`,
+    error,
+    ...(requestId ? { requestId } : {}),
+    sourceCode: details && typeof details === 'object' ? (details as { code?: unknown }).code : undefined,
+  };
+}
+
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

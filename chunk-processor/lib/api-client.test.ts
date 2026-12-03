@@ -77,6 +77,62 @@ describe('queryData table totals projection', () => {
     } satisfies Partial<ExportQueryRejectedError>);
   });
 
+  // export-source-limit: what a failed query relays to MarkFailed.
+  const appError = 'Failed to fetch ClickHouse data: HTTPDriver for https://h:443 received ClickHouse error code 241';
+  const failQuery = (status: number, body: string, headers: Record<string, string> = {}) => {
+    global.fetch = jest.fn<typeof fetch>().mockResolvedValue({
+      ok: false,
+      status,
+      headers: new Headers(headers),
+      text: async () => body,
+    } as Response);
+    return queryData({
+      url: 'https://app.example.com',
+      token: 'token',
+      queryPayload: { cardType: 'table', cardConfig: {} },
+      chunkNumber: 1,
+      chunkSize: 100,
+    });
+  };
+  const appBody = (details?: unknown) => JSON.stringify({
+    error: appError,
+    requestId: 'request-1',
+    sql: `SELECT ${'t0.column_name, '.repeat(10_000)}1`,
+    ...(details === undefined ? {} : { details }),
+  });
+
+  it('relays a source limit the data service named, retryable, without the SQL', async () => {
+    const error = await failQuery(500, appBody({ detail: appError, code: 'SOURCE_LIMIT' })).catch((e) => e);
+    expect(error).not.toBeInstanceOf(ExportQueryRejectedError);
+    expect(error.name).toBe('Error');
+    expect(JSON.parse(error.message)).toEqual({ error: appError, reason: 'source_limit', requestId: 'request-1' });
+  });
+
+  it("relays a source limit when the query route's time limit ran out", async () => {
+    const body = 'An error occurred with your deployment\n\nFUNCTION_INVOCATION_TIMEOUT\n\niad1::abc\n';
+    const error = await failQuery(504, body, { 'x-vercel-error': 'FUNCTION_INVOCATION_TIMEOUT' }).catch((e) => e);
+    expect(error.name).toBe('Error');
+    expect(JSON.parse(error.message)).toEqual({ error: body, reason: 'source_limit' });
+  });
+
+  it("keeps any other failure as today's message, with the app's error and request id but not the SQL", async () => {
+    const error = await failQuery(503, appBody({ detail: 'Database error occurred: connection refused' })).catch((e) => e);
+    expect(error.name).toBe('Error');
+    expect(error.message).toBe(`Query failed (503): ${JSON.stringify({ error: appError, requestId: 'request-1' })}`);
+  });
+
+  it('keeps a rejected query small too', async () => {
+    const error = await failQuery(400, appBody()).catch((e) => e);
+    expect(error).toBeInstanceOf(ExportQueryRejectedError);
+    expect(error.message).toBe(`Query failed (400): ${JSON.stringify({ error: appError, requestId: 'request-1' })}`);
+  });
+
+  it('cuts a long error to the 4,000 characters the app stores', async () => {
+    const page = `<html>${'x'.repeat(50_000)}</html>`;
+    const error = await failQuery(502, page).catch((e) => e);
+    expect(error.message).toBe(`Query failed (502): ${page.slice(0, 4_000)}`);
+  });
+
   it('keeps server failures retryable', async () => {
     global.fetch = jest.fn<typeof fetch>().mockResolvedValue({
       ok: false,

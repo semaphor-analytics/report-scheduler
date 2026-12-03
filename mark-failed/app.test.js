@@ -64,6 +64,24 @@ test('reads the app-issued reason and the app text from the worker relay envelop
   assert.equal(extractErrorMessage(relayed('too_large')), 'Matrix CSV exceeds the full export row limit.');
 });
 
+// export-source-limit SL-D5, SL-D8: the chunk worker's own relay of a source
+// limit (a plain, retried Error) and its small query failure both arrive.
+test('reads a source limit relayed by a retried chunk, with the actual error', () => {
+  const error = 'Failed to fetch ClickHouse data: HTTPDriver for https://h:443 received ClickHouse error code 241';
+  const failure = { Error: 'Error', Cause: JSON.stringify({ errorType: 'Error', errorMessage: JSON.stringify({ error, reason: 'source_limit' }) }) };
+  assert.equal(extractFailureReason(failure), 'source_limit');
+  assert.equal(extractErrorMessage(failure), error);
+});
+
+test("reads the app's error from the worker's small query failure", () => {
+  const failure = {
+    Error: 'Error',
+    Cause: JSON.stringify({ errorMessage: `Query failed (503): ${JSON.stringify({ error: 'connection refused', requestId: 'request-1' })}` }),
+  };
+  assert.equal(extractErrorMessage(failure), 'connection refused');
+  assert.equal(extractFailureReason(failure), undefined);
+});
+
 test('has no reason when the worker relayed none, and never infers one', () => {
   assert.equal(extractFailureReason({ Error: 'Error', Cause: JSON.stringify({ errorMessage: 'Query failed (503): busy' }) }), undefined);
   assert.equal(extractFailureReason(undefined), undefined);
