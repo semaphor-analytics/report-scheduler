@@ -42,7 +42,7 @@ export async function setupPage(page, url, { viewport } = {}) {
   } else {
     await page.goto(url, { 
       waitUntil: 'networkidle2',
-      timeout: 30000 
+      timeout: 60000 
     });
   }
   
