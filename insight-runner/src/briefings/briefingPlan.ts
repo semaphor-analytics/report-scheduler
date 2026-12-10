@@ -316,7 +316,7 @@ function buildSteps(input: {
       title: "Read the dashboard context",
       detail: input.contextError
         ? `Attempt to inspect dashboard ${source.dashboardId}; if unavailable, fall back to governed discovery.`
-        : `Use the known dashboard and its authored cards, filters, metrics, dimensions, and date fields before broad discovery.`,
+        : `Use the known dashboard and its authored visuals, filters, metrics, dimensions, and date fields before broad discovery.`,
       tools: ["semaphor_get_dashboard_analysis_context"],
     },
     {
@@ -324,7 +324,7 @@ function buildSteps(input: {
       title: "Anchor the analysis on the dashboard",
       detail: primaryCard
         ? `Start from "${primaryCard.title}"${metricText}${dateText}.`
-        : "Find the best queryable dashboard card or governed dataset that matches the business question.",
+        : "Find the best queryable dashboard visual or governed dataset that matches the business question.",
       tools: input.contextError
         ? ["semaphor_list_datasets", "semaphor_get_dataset_schema"]
         : [],
@@ -417,7 +417,7 @@ function buildContextAmbiguities(input: {
   const ambiguities: string[] = [];
 
   if (!queryableCards.length) {
-    ambiguities.push("No queryable dashboard card was identified during fast planning.");
+    ambiguities.push("No queryable dashboard visual was identified during fast planning.");
   }
   if (!cards.some((card) => card.metrics.length > 0)) {
     ambiguities.push("No dashboard metric was identified during fast planning.");

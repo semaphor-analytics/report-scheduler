@@ -184,7 +184,7 @@ export function updateBriefingGroundingFromToolResult(input: {
     message:
       "I could not find queryable semantic or direct data sources in the selected dashboard.",
     suggestedUserActions: [
-      "Choose a dashboard with queryable cards.",
+      "Choose a dashboard with queryable visuals.",
       "Provide a semantic domain, table, schema, or dataset for this Briefing.",
     ],
   };

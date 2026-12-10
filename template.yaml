@@ -365,47 +365,6 @@ Resources:
       FunctionUrlConfig:
         AuthType: NONE
 
-  # Lambda Function to process schedules
-  ScheduleProcessorFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: app.handler
-      Runtime: nodejs22.x
-      Timeout: 120 # 2 minutes timeout
-      MemorySize: 256
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - states:StartExecution
-              Resource: !Ref ScheduleDeliveryStateMachine
-        - AWSLambdaBasicExecutionRole # For CloudWatch Logs
-      Environment:
-        Variables:
-          SCHEDULE_DELIVERY_STATE_MACHINE_ARN: !Ref ScheduleDeliveryStateMachine
-      PackageType: Zip
-      CodeUri: ./schedule-processor # Directory containing your Lambda code
-
-  # EventBridge Rule to trigger the Lambda every 15 minutes
-  ScheduleRule:
-    Type: AWS::Events::Rule
-    Properties:
-      Description: Trigger schedule processor every 60 minutes
-      ScheduleExpression: rate(60 minutes)
-      State: ENABLED
-      Targets:
-        - Arn: !GetAtt ScheduleProcessorFunction.Arn
-          Id: ScheduleProcessorTarget
-
-  # Permission for EventBridge to invoke Lambda
-  ScheduleProcessorPermission:
-    Type: AWS::Lambda::Permission
-    Properties:
-      FunctionName: !Ref ScheduleProcessorFunction
-      Action: lambda:InvokeFunction
-      Principal: events.amazonaws.com
-      SourceArn: !GetAtt ScheduleRule.Arn
-
   # Lambda Function to dispatch Automation V2 runs
   AutomationDispatcherFunction:
     Type: AWS::Serverless::Function
@@ -539,24 +498,6 @@ Resources:
       Action: lambda:InvokeFunction
       Principal: events.amazonaws.com
       SourceArn: !GetAtt AutomationDispatchRule.Arn
-
-  # ============================================
-  # SCHEDULE DELIVERY - Step Functions State Machine
-  # ============================================
-
-  ScheduleDeliveryStateMachine:
-    Type: AWS::Serverless::StateMachine
-    Properties:
-      Name: !Sub 'semaphor-schedule-delivery-${AWS::StackName}'
-      DefinitionUri: statemachine/scheduled-report-delivery.asl.json
-      DefinitionSubstitutions:
-        GeneratePdfFunctionArn: !GetAtt GeneratePdfFunction.Arn
-        EmailSenderFunctionArn: !GetAtt EmailSenderFunction.Arn
-      Policies:
-        - LambdaInvokePolicy:
-            FunctionName: !Ref GeneratePdfFunction
-        - LambdaInvokePolicy:
-            FunctionName: !Ref EmailSenderFunction
 
   # ============================================
   # AUTOMATION V2 - Step Functions State Machine
@@ -759,18 +700,6 @@ Outputs:
     Value: !GetAtt ResendProviderFunction.Arn
     Export:
       Name: ResendProviderFunctionArn
-
-  ScheduleProcessorFunctionArn:
-    Description: 'ARN of the Schedule Processor Lambda function'
-    Value: !GetAtt ScheduleProcessorFunction.Arn
-    Export:
-      Name: ScheduleProcessorFunctionArn
-
-  ScheduleDeliveryStateMachineArn:
-    Description: 'ARN of the scheduled report delivery state machine'
-    Value: !Ref ScheduleDeliveryStateMachine
-    Export:
-      Name: ScheduleDeliveryStateMachineArn
 
   AutomationDispatcherFunctionArn:
     Description: 'ARN of the Automation V2 Dispatcher Lambda function'

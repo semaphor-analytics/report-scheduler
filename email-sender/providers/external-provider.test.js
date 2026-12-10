@@ -16,7 +16,7 @@ function createMessage(overrides = {}) {
     textBody: 'Report',
     htmlBody: '<p>Report</p>',
     attachments: [],
-    metadata: { scheduleId: null },
+    metadata: { formats: ['pdf'] },
     ...overrides,
   };
 }
@@ -53,7 +53,7 @@ test('unbranded external payload retains its existing exact object shape', async
       text: 'Report',
       html: '<p>Report</p>',
       attachments: [],
-      metadata: { scheduleId: null },
+      metadata: { formats: ['pdf'] },
     });
   } finally {
     global.fetch = originalFetch;

@@ -40,13 +40,6 @@ function buildExportFilename(name, extension) {
   return `${base}-${stamp}.${extension}`;
 }
 
-function asRecord(value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-  return value;
-}
-
 function sanitizeTagValue(value) {
   if (!value) return '';
   return String(value).replace(/[^a-zA-Z0-9\s+\-=._:/@]/g, '_');
@@ -70,27 +63,11 @@ function buildTaggingString(tags) {
     .join('&');
 }
 
-function appendHeaderLogoUrl(baseUrl, headerLogoUrl) {
-  if (!headerLogoUrl) {
-    return baseUrl;
-  }
-  try {
-    const urlObj = new URL(baseUrl);
-    urlObj.searchParams.set('headerLogoUrl', headerLogoUrl);
-    return urlObj.toString();
-  } catch {
-    return baseUrl;
-  }
-}
-
 async function uploadArtifactToS3({
   fileBuffer,
   contentType,
   fileExtension,
   reportTitle,
-  scheduleId = null,
-  leaseOwner = null,
-  format = 'pdf',
   extraTags = {},
 }) {
   const bucketName = process.env.S3_BUCKET_NAME;
@@ -98,19 +75,9 @@ async function uploadArtifactToS3({
     throw new Error('S3_BUCKET_NAME environment variable is not set');
   }
 
-  const prefix = scheduleId ? 'emails' : 'pdfs';
   const outputFilename = buildExportFilename(reportTitle, fileExtension);
-  const fileKey = `${prefix}/${outputFilename}`;
-
-  const tags = scheduleId
-    ? {
-        scheduleId: scheduleId || 'unknown',
-        leaseOwner: leaseOwner || '',
-        format: format || fileExtension,
-        ...extraTags,
-      }
-    : extraTags;
-  const tagging = buildTaggingString(tags);
+  const fileKey = `pdfs/${outputFilename}`;
+  const tagging = buildTaggingString(extraTags);
 
   const uploadParams = {
     Bucket: bucketName,
@@ -147,166 +114,6 @@ async function uploadArtifactToS3({
   };
 }
 
-async function handleScheduledStepFunctionRequest(event) {
-  const schedule = asRecord(event?.schedule);
-  const attachment = asRecord(event?.attachment);
-  const settings = asRecord(attachment.settings);
-  const attachmentPdfOptions = asRecord(attachment.pdfOptions);
-  const directReportParams = asRecord(event?.reportParams);
-  const reportParams =
-    Object.keys(directReportParams).length > 0
-      ? directReportParams
-      : asRecord(schedule?.reportParams);
-  const directPdfExportPreferences = asRecord(event?.pdfExportPreferences);
-  const pdfExportPreferences =
-    Object.keys(directPdfExportPreferences).length > 0
-      ? directPdfExportPreferences
-      : asRecord(schedule?.pdfExportPreferences);
-  const watermark = asRecord(pdfExportPreferences.watermark);
-  const headerLogo = asRecord(pdfExportPreferences.headerLogo);
-
-  const scheduleId =
-    typeof event?.scheduleId === 'string'
-      ? event.scheduleId
-      : typeof schedule?.scheduleId === 'string'
-        ? schedule.scheduleId
-        : '';
-  const leaseOwner =
-    typeof event?.leaseOwner === 'string'
-      ? event.leaseOwner
-      : typeof schedule?.leaseOwner === 'string'
-        ? schedule.leaseOwner
-        : '';
-  const baseUrl = typeof attachment.viewUrl === 'string' ? attachment.viewUrl : '';
-  if (!scheduleId || !baseUrl) {
-    throw new Error('scheduleId and attachment.viewUrl are required');
-  }
-
-  const format =
-    typeof attachment.format === 'string' && attachment.format.trim().length > 0
-      ? attachment.format.toLowerCase()
-      : 'pdf';
-  const reportTitle =
-    typeof attachment.title === 'string' && attachment.title.trim().length > 0
-      ? attachment.title
-      : 'Report';
-  const headerLogoUrl =
-    headerLogo.enabled === true && typeof headerLogo.url === 'string'
-      ? headerLogo.url
-      : '';
-
-  const lambdaReportParams = {};
-  if (settings.sheetSelection) {
-    lambdaReportParams.sheetSelection = settings.sheetSelection;
-  }
-  if (settings.includeFilters !== undefined) {
-    lambdaReportParams.includeFilters = settings.includeFilters;
-  }
-  if (settings.includeTimestamp !== undefined) {
-    lambdaReportParams.includeTimestamp = settings.includeTimestamp;
-  }
-
-  const targetUrl = appendHeaderLogoUrl(baseUrl, headerLogoUrl);
-  const options = {
-    isLambda: true,
-    tableMode: false,
-    pageSize:
-      settings.pageSize ||
-      attachmentPdfOptions?.pageSize ||
-      reportParams?.pdfOptions?.pageSize ||
-      'letter',
-    orientation:
-      settings.orientation ||
-      attachmentPdfOptions?.orientation ||
-      reportParams?.pdfOptions?.orientation ||
-      'portrait',
-    wideTableStrategy:
-      settings.wideTableStrategy ||
-      attachmentPdfOptions?.wideTableStrategy ||
-      reportParams?.pdfOptions?.wideTableStrategy ||
-      'auto',
-    reportTitle,
-    filterLine: '',
-    timezone: event?.timezone || schedule?.timezone || 'UTC',
-    debug: false,
-    scheduleId,
-    reportParams: lambdaReportParams,
-    format,
-    isVisualExport: targetUrl.includes('/visual/'),
-    watermarkEnabled: watermark.enabled === true,
-    watermarkText:
-      watermark.enabled === true && typeof watermark.text === 'string'
-        ? watermark.text
-        : '',
-    expandedState: null,
-  };
-
-  const { fileBuffer, contentType, fileExtension, layoutApplied } =
-    await renderArtifact({
-      format,
-      targetUrl,
-      options,
-    });
-
-  const uploaded = await uploadArtifactToS3({
-    fileBuffer,
-    contentType,
-    fileExtension,
-    reportTitle,
-    scheduleId,
-    leaseOwner,
-    format,
-    extraTags: {
-      attachmentName: reportTitle,
-    },
-  });
-
-  return {
-    success: true,
-    scheduleId,
-    leaseOwner,
-    s3Bucket: uploaded.bucketName,
-    s3Key: uploaded.fileKey,
-    attachmentName: reportTitle,
-    format: fileExtension,
-    contentType,
-    sizeBytes: uploaded.sizeBytes,
-    url: uploaded.presignedUrl,
-    ...(layoutApplied ? { layoutApplied } : {}),
-  };
-}
-
-function scheduledDeliveryBlockingFailure(event, error) {
-  const responseFields = deliveryBlockingErrorResponseFields(error);
-  if (!responseFields.errorCode) {
-    return null;
-  }
-  const schedule = asRecord(event?.schedule);
-  const scheduleId =
-    typeof event?.scheduleId === 'string'
-      ? event.scheduleId
-      : typeof schedule.scheduleId === 'string'
-        ? schedule.scheduleId
-        : '';
-  const leaseOwner =
-    typeof event?.leaseOwner === 'string'
-      ? event.leaseOwner
-      : typeof schedule.leaseOwner === 'string'
-        ? schedule.leaseOwner
-        : '';
-  const message = error?.message || 'Scheduled report rendering failed';
-  const statusMessage = message.startsWith(`${responseFields.errorCode}:`)
-    ? message
-    : `${responseFields.errorCode}: ${message}`;
-  return {
-    success: false,
-    scheduleId,
-    leaseOwner,
-    errorCode: responseFields.errorCode,
-    statusMessage,
-  };
-}
-
 /**
  * Store a finished CSV (card data attachments CD-D10): the app built the file
  * from the card's one query; this only uploads it under `pdfs/`, where report
@@ -320,7 +127,6 @@ async function handleStoredCsvRequest(event) {
       contentType: CSV_CONTENT_TYPE,
       fileExtension: exportFileTraits('csv').extension,
       reportTitle,
-      format: 'csv',
     });
     console.log('Stored CSV uploaded:', uploaded.fileKey, uploaded.sizeBytes);
     return {
@@ -461,24 +267,7 @@ async function handleDataDirectRequest(event) {
 }
 
 export const handler = async (event) => {
-  const isScheduleStepFnEvent =
-    event?.source === 'schedule_stepfn' ||
-    (typeof event?.scheduleId === 'string' &&
-      event?.attachment &&
-      !event?.queryStringParameters);
   try {
-    if (isScheduleStepFnEvent) {
-      try {
-        return await handleScheduledStepFunctionRequest(event);
-      } catch (error) {
-        const typedFailure = scheduledDeliveryBlockingFailure(event, error);
-        if (typedFailure) {
-          return typedFailure;
-        }
-        throw error;
-      }
-    }
-
     // Check if this is a data-direct POST request (fast path)
     // Lambda Function URLs use requestContext.http.method, not httpMethod
     const method = event.requestContext?.http?.method || event.httpMethod;
@@ -510,11 +299,9 @@ export const handler = async (event) => {
     // Extract parameters from query string
     const url = event?.queryStringParameters?.url;
     const email = event?.queryStringParameters?.email;
-    const scheduleId = event?.queryStringParameters?.scheduleId;
-    const leaseOwner = event?.queryStringParameters?.leaseOwner;
     const format = event?.queryStringParameters?.format || 'pdf';
 
-    if (email && !scheduleId) {
+    if (email) {
       return {
         statusCode: 400,
         headers: { 'Content-Type': 'application/json' },
@@ -606,7 +393,6 @@ export const handler = async (event) => {
       filterLine: event?.queryStringParameters?.filterLine || '',
       timezone: event?.queryStringParameters?.timezone || 'UTC',
       debug: false,
-      scheduleId: scheduleId,
       reportParams: reportParams,
       format: format,
       isVisualExport: isVisualExport,
@@ -623,8 +409,6 @@ export const handler = async (event) => {
     console.log(
       'Lambda handler - Format:',
       format,
-      'ScheduleId:',
-      scheduleId || 'none',
       'IsVisualExport:',
       isVisualExport,
       'PdfMode:',
@@ -669,24 +453,12 @@ export const handler = async (event) => {
     const { fileBuffer, contentType, fileExtension, layoutApplied } =
       await renderArtifact({ format, targetUrl, options });
 
-    // Scheduled reports go under emails/ with minimal tags; downloads and
-    // Briefing renders under pdfs/.
+    // Every render (downloads, Briefings, automations) goes under pdfs/.
     const uploaded = await uploadArtifactToS3({
       fileBuffer,
       contentType,
       fileExtension,
       reportTitle: attachmentMetadata?.name || options.reportTitle || 'Report',
-      scheduleId,
-      leaseOwner,
-      format: format || 'pdf',
-      extraTags: scheduleId
-        ? {
-            recipients: email || 'none',
-            attachmentName: attachmentMetadata?.name || 'Report',
-            attachmentIndex: String(attachmentMetadata?.attachmentIndex ?? 0),
-            totalAttachments: String(attachmentMetadata?.totalAttachments ?? 1),
-          }
-        : {},
     });
     console.log('S3 upload:', uploaded.fileKey, '- Format:', format);
 
@@ -709,9 +481,6 @@ export const handler = async (event) => {
       }),
     };
   } catch (error) {
-    if (isScheduleStepFnEvent) {
-      throw error;
-    }
     console.error('Lambda Handler Error:', redactForLog(error));
     return {
       statusCode:

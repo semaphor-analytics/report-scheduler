@@ -113,7 +113,7 @@ async function captureSheet(page, url, image, options, deadline, sheetTitle) {
 
 /** Every dashboard sheet in order, one fresh page each; the first failure stops the zip. */
 async function captureAllSheets(browser, url, image, options, deadline) {
-  const sheets = (await resolvePrintSheets(url, options)).filter((sheet) => sheet.kind === 'dashboard');
+  const sheets = (await resolvePrintSheets(url)).filter((sheet) => sheet.kind === 'dashboard');
   if (sheets.length === 0) {
     throw new ImageCaptureError('image_request_invalid', {
       message: 'The dashboard has no dashboard sheets to draw.',
@@ -147,7 +147,7 @@ async function captureAllSheets(browser, url, image, options, deadline) {
  * @param {string} targetUrl the print view URL (with `capture=image`)
  * @param {{ image: import('./generated/rendered-file.js').ImageCaptureRequest | null,
  *           reportParams?: object, isLambda?: boolean, expandedState?: object,
- *           deliveryStrict?: boolean, deliveryAttachment?: string, scheduleId?: string }} options
+ *           deliveryStrict?: boolean, deliveryAttachment?: string }} options
  * @returns {Promise<{ buffer: Buffer, fileKind: 'png' | 'zip' }>}
  */
 export async function captureImage(targetUrl, options) {

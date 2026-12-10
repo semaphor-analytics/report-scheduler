@@ -1,16 +1,15 @@
 # Email Sender Lambda
 
-`email-sender` is the report-delivery Lambda used by Step Functions to send scheduled report emails to every resolved recipient.
+`email-sender` is the report-delivery Lambda that sends report emails to every resolved recipient.
 
 ## What it does
 
 1. Receives direct invocation payloads (`action: send_consolidated`,
    `action: send_consolidated_from_domain_v1`,
    `action: send_consolidated_branded_v1`,
-   `action: send_consolidated_branded_v2`, or `action: update_status`) from
-   Step Functions / scheduler, and signed Function URL report-email and
-   sending-domain requests from Semaphor App.
-2. Resolves recipients + sender context (for scheduled reports via `GET /api/v1/schedules/{id}/internal`).
+   or `action: send_consolidated_branded_v2`) and signed Function URL
+   report-email and sending-domain requests from Semaphor App.
+2. Resolves recipients + sender context from the payload.
 3. Sends one email per recipient with the same attachment set.
 4. Applies the existing email size guardrail to SES and external delivery; gzip is
    measured after decoding. When the email exceeds the limit, the sender copies
@@ -19,7 +18,6 @@
 5. Chooses delivery provider based on `EMAIL_PROVIDER_MODE`:
    - `SES` (default)
    - `EXTERNAL` (signed webhook call)
-6. Updates status via `POST /api/v1/schedules/update-status` when invoked with `action: update_status`.
 
 ## Provider modes
 
@@ -77,9 +75,7 @@ Content-Type: application/json
 The Function URL supports `send_consolidated`, `send_consolidated_from_domain_v1`,
 `send_consolidated_branded_v1`, `send_consolidated_branded_v2`,
 `sender_domain_setup`, `sender_domain_status`, and `sender_domain_delete`.
-`update_status` remains a
-direct Lambda invocation path for the existing scheduled-report Step Functions
-workflow. Both branded send actions require the strict version 1 `branding`
+Both branded send actions require the strict version 1 `branding`
 object. The unbranded custom-domain action rejects branding and requires a
 validated top-level `fromAddress`. Branded v1 rejects `fromAddress`; branded v2
 requires it. Both custom-domain send actions are available only in SES mode.
@@ -165,8 +161,6 @@ uses the customer name only as its display name.
     }
   ],
   "metadata": {
-    "scheduleId": "rule_123",
-    "leaseOwner": "ready-lease-123",
     "formats": ["pdf"]
   }
 }

@@ -14,9 +14,6 @@ install_dependencies() {
   echo "Installing pdf-generation dependencies..."
   (cd pdf-generation && npm ci)
 
-  echo "Installing schedule-processor dependencies..."
-  (cd schedule-processor && npm ci)
-
   echo "Installing email-sender dependencies..."
   (cd email-sender && npm ci)
 

@@ -16,8 +16,6 @@
     }
   ],
   "metadata": {
-    "scheduleId": "rule_123",
-    "leaseOwner": "ready-lease-123",
     "formats": ["pdf"]
   }
 }

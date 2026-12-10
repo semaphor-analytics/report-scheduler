@@ -5,57 +5,6 @@
 import { redactForLog } from './log-redaction.js';
 
 /**
- * Fetches schedule details from the internal endpoint
- * @param {string} scheduleId - The schedule ID
- * @returns {Promise<Object>} - Schedule details including token
- */
-export async function getScheduleDetails(scheduleId) {
-  if (!scheduleId) {
-    throw new Error('Schedule ID is required');
-  }
-
-  const apiUrl = process.env.SEMAPHOR_APP_URL || 'https://semaphor.cloud';
-  const apiKey = process.env.LAMBDA_API_KEY;
-  const url = `${apiUrl}/api/v1/schedules/${scheduleId}/internal`;
-
-  console.log(`[getScheduleDetails] Fetching schedule details`);
-  console.log(`  URL: ${url}`);
-  console.log(`  Has API Key: ${!!apiKey}`);
-
-  if (!apiKey) {
-    throw new Error('LAMBDA_API_KEY environment variable is not set');
-  }
-
-  try {
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': apiKey
-      }
-    });
-
-    console.log(`  Response status: ${response.status} ${response.statusText}`);
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      console.error(`  Error response body: ${errorBody}`);
-      throw new Error(`Failed to fetch schedule: ${response.status} ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    console.log(`  Successfully fetched schedule details`);
-    console.log(`  Dashboard ID: ${data.dashboardId}`);
-    console.log(`  Has token: ${!!data.token}`);
-
-    return data;
-  } catch (error) {
-    console.error('[getScheduleDetails] Error:', error.message);
-    throw error;
-  }
-}
-
-/**
  * Fetches dashboard data including sheets from the management API
  * @param {string} dashboardId - The dashboard ID
  * @param {string} token - JWT token for authentication

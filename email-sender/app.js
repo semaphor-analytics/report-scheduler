@@ -241,33 +241,6 @@ async function bufferAttachments(attachments, maxBytes, storage) {
   };
 }
 
-async function buildScheduledEmailContext(scheduleId, payload, config) {
-  const scheduleData = await getScheduleDetails(scheduleId);
-  const recipientEmails = parseRecipientEmails(
-    payload?.recipients || scheduleData.recipients || ''
-  );
-
-  if (recipientEmails.length === 0) {
-    throw new Error('No valid recipient emails found in schedule');
-  }
-
-  return {
-    recipientEmails,
-    emailSubject: payload?.subject || scheduleData.subject || 'Scheduled Report',
-    emailMessage:
-      payload?.message !== undefined ? payload.message : scheduleData.message || null,
-    emailTextMessage:
-      payload?.textMessage !== undefined ? payload.textMessage : null,
-    emailHtmlMessage:
-      payload?.htmlMessage !== undefined ? payload.htmlMessage : null,
-    emailLayout: payload?.layout === 'plain' ? 'plain' : 'digest',
-    dashboardLink: scheduleData.dashboardLink || 'https://semaphor.cloud',
-    companyName: scheduleData.companyName || 'Semaphor',
-    supportEmail: scheduleData.supportEmail || 'support@semaphor.cloud',
-    senderEmail: scheduleData.senderEmail || config.sesSenderEmail,
-  };
-}
-
 function buildDirectEmailContext(payload, config) {
   const recipientEmails = parseRecipientEmails(payload?.recipients || '');
   if (recipientEmails.length === 0) {
@@ -304,8 +277,6 @@ async function prepareEmailDelivery({
   artifacts,
   emailContext,
   provider,
-  scheduleId,
-  leaseOwner,
   config,
   branding = null,
   fromAddress = null,
@@ -395,8 +366,6 @@ async function prepareEmailDelivery({
     textBody: emailBodies.textBody,
     htmlBody: emailBodies.htmlBody,
     metadata: {
-      scheduleId,
-      leaseOwner,
       formats: artifacts.map((artifact) => artifact.format),
       usedLinkFallback,
       totalAttachmentBytes,
@@ -480,21 +449,14 @@ function createSendConsolidated(deps = {}) {
       ? deps.buildProvider(config)
       : buildProvider(config);
 
-    const scheduleId =
-      typeof payload?.scheduleId === 'string' ? payload.scheduleId : null;
-    const leaseOwner =
-      typeof payload?.leaseOwner === 'string' ? payload.leaseOwner : null;
     const artifacts = deps.normalizeArtifacts
       ? deps.normalizeArtifacts(payload?.attachments)
       : normalizeArtifacts(payload?.attachments);
 
-    const emailContext = scheduleId
-      ? await (deps.buildScheduledEmailContext || buildScheduledEmailContext)(
-          scheduleId,
-          payload,
-          config
-        )
-      : (deps.buildDirectEmailContext || buildDirectEmailContext)(payload, config);
+    const emailContext = (deps.buildDirectEmailContext || buildDirectEmailContext)(
+      payload,
+      config
+    );
 
     if (emailContext.recipientEmails.length === 0) {
       throw new Error('No recipients selected for sending');
@@ -506,8 +468,6 @@ function createSendConsolidated(deps = {}) {
       artifacts,
       emailContext,
       provider,
-      scheduleId,
-      leaseOwner,
       config,
       branding: parsedAction.branding,
       fromAddress: parsedAction.fromAddress,
@@ -596,8 +556,6 @@ function createSendConsolidated(deps = {}) {
       providerMessageIds: successfulDeliveries
         .map((result) => result.providerMessageId)
         .filter(Boolean),
-      scheduleId,
-      leaseOwner,
       recipientCount: emailContext.recipientEmails.length,
       successCount: successfulDeliveries.length,
       failureCount: failedDeliveries.length,
@@ -749,24 +707,6 @@ exports.handler = async (event) => {
     return handleHttpFunctionUrlEvent(event);
   }
 
-  if (event?.action === 'update_status') {
-    if (!event?.scheduleId || !event?.status) {
-      throw new Error('scheduleId and status are required for update_status');
-    }
-
-    await updateSubscriptionStatus(
-      event.scheduleId,
-      event.status,
-      event.leaseOwner || null
-    );
-
-    return {
-      success: true,
-      scheduleId: event.scheduleId,
-      status: event.status,
-    };
-  }
-
   if (
     event?.action === REPORT_EMAIL_UNBRANDED_ACTION ||
     event?.action === REPORT_EMAIL_UNBRANDED_FROM_DOMAIN_ACTION ||
@@ -778,66 +718,6 @@ exports.handler = async (event) => {
 
   throw new Error('Unsupported EmailSender invocation payload');
 };
-
-async function updateSubscriptionStatus(scheduleId, status, leaseOwner = null) {
-  const semaphorAppUrl = process.env.SEMAPHOR_APP_URL;
-  if (!semaphorAppUrl) {
-    throw new Error('SEMAPHOR_APP_URL environment variable is not set');
-  }
-
-  const lambdaApiKey = process.env.LAMBDA_API_KEY;
-  if (!lambdaApiKey) {
-    throw new Error('LAMBDA_API_KEY environment variable is not set');
-  }
-
-  const response = await fetch(`${semaphorAppUrl}/api/v1/schedules/update-status`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-API-Key': lambdaApiKey,
-    },
-    body: JSON.stringify({
-      scheduleId,
-      status,
-      ...(leaseOwner ? { leaseOwner } : {}),
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to update subscription status');
-  }
-
-  return response.json();
-}
-
-async function getScheduleDetails(scheduleId) {
-  const semaphorAppUrl = process.env.SEMAPHOR_APP_URL;
-  if (!semaphorAppUrl) {
-    throw new Error('SEMAPHOR_APP_URL environment variable is not set');
-  }
-
-  const lambdaApiKey = process.env.LAMBDA_API_KEY;
-  if (!lambdaApiKey) {
-    throw new Error('LAMBDA_API_KEY environment variable is not set');
-  }
-
-  const response = await fetch(
-    `${semaphorAppUrl}/api/v1/schedules/${scheduleId}/internal`,
-    {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-Key': lambdaApiKey,
-      },
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(`Failed to get schedule details: ${response.status}`);
-  }
-
-  return response.json();
-}
 
 module.exports = {
   handler: exports.handler,

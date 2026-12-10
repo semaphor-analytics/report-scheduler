@@ -94,8 +94,6 @@ function buildPreparedDelivery() {
     textBody: 'Hello',
     htmlBody: '<p>Hello</p>',
     metadata: {
-      scheduleId: null,
-      leaseOwner: null,
       formats: ['pdf'],
       usedLinkFallback: false,
       totalAttachmentBytes: 3,
@@ -989,8 +987,6 @@ test('prepareEmailDelivery keeps external provider URLs on the short expiry', as
       senderEmail: 'Acme Analytics <reports@acme.com>',
     },
     provider: { name: 'EXTERNAL' },
-    scheduleId: 'sched_123',
-    leaseOwner: 'lease_123',
     config: buildTestConfig('EXTERNAL'),
   });
 

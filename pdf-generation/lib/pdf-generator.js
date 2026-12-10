@@ -48,12 +48,10 @@ export async function generatePdf(url, options = {}) {
       pdfMode: options.pdfMode,
       pageSize: options.pageSize,
       hasPassword: !!options.password,
-      scheduleId: options.scheduleId,
       reportParams: options.reportParams,
     });
 
-    // Check if we need to generate all sheets
-    // Supports both scheduled reports (with scheduleId) and immediate downloads (with token in URL)
+    // Check if we need to generate all sheets (the token is in the URL)
     if (options.pdfMode !== 'document' && shouldGenerateAllSheets(options.reportParams)) {
       console.log(
         'All sheets mode detected - will generate PDFs for all dashboard sheets'
@@ -419,7 +417,7 @@ export async function generatePdf(url, options = {}) {
 /**
  * Generates PDFs for all sheets in a dashboard and merges them
  * @param {string} url - The base dashboard URL
- * @param {Object} options - Generation options including scheduleId and reportParams
+ * @param {Object} options - Generation options including reportParams
  * @returns {Promise<Buffer>} - Merged PDF buffer
  */
 async function generateAllSheetsPdf(url, options = {}) {
@@ -429,7 +427,6 @@ async function generateAllSheetsPdf(url, options = {}) {
     console.log('═══════════════════════════════════════════════════');
     console.log('Starting All Sheets PDF Generation');
     console.log('═══════════════════════════════════════════════════');
-    console.log('Schedule ID:', options.scheduleId || '(immediate download)');
     console.log('Base URL:', redactForLog(url));
     console.log('Page size:', options.pageSize);
     console.log('Options:', {
@@ -438,13 +435,12 @@ async function generateAllSheetsPdf(url, options = {}) {
       pageSize: options.pageSize,
       orientation: options.orientation,
       hasPassword: !!options.password,
-      scheduleId: options.scheduleId,
       reportParams: options.reportParams,
     });
 
     // 1 and 2. The dashboard's sheets, as every all-sheets export lists them.
     console.log('\n[Step 1/4] Resolving the dashboard and its sheets...');
-    const sheets = await resolvePrintSheets(url, options);
+    const sheets = await resolvePrintSheets(url);
     console.log(`  ✓ Dashboard has ${sheets.length} sheets`);
 
     // 3. Launch browser; each sheet gets its own fresh page

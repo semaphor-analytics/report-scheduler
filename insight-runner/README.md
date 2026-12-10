@@ -9,7 +9,7 @@ Use watch mode while developing the runner. It starts the same local HTTP server
 as `pnpm serve`, but automatically restarts when files in this package change.
 
 ```bash
-cd /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner
+cd semaphor-report-scheduler/insight-runner
 pnpm serve:watch \
   --port 4317 \
   --provider openai \
@@ -48,14 +48,14 @@ runner.
 Regenerate inspectable HTML files:
 
 ```bash
-cd /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner
+cd semaphor-report-scheduler/insight-runner
 npm run report-doc:samples
 ```
 
 The files are written to:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/report-document-samples
+semaphor-report-scheduler/insight-runner/out/report-document-samples
 ```
 
 Regenerate screenshots for quick visual comparison:
@@ -67,7 +67,7 @@ npm run report-doc:screenshots
 Screenshots are written to:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/report-document-samples/screenshots
+semaphor-report-scheduler/insight-runner/out/report-document-samples/screenshots
 ```
 
 If Chrome is not installed at the default macOS path, set `CHROME_PATH` to a
@@ -78,17 +78,8 @@ Chrome or Chromium executable before running the screenshot command.
 Set these variables in `semaphor-app`; they are what make the Briefings UI call
 the Insight runner.
 
-For local development, put them in:
-
-```text
-/Users/rohit/code/semaphor/semaphor-app/.env.local
-```
-
-or, if that is the env file your dev server uses, in:
-
-```text
-/Users/rohit/code/semaphor/semaphor-app/.env.development
-```
+For local development, put them in semaphor-app's `.env` (the file
+`npm run dev` reads; see `../semaphor-app/docs/engineering/dev-environment.md`).
 
 Local runner setup:
 
@@ -138,14 +129,14 @@ dispatch generated-analysis Briefing runs to a local runner process.
 Set runner-local variables in:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/.env.local
+insight-runner/.env.local
 ```
 
 Start from:
 
 ```bash
-cp /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/.env.example \
-  /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/.env.local
+cp semaphor-report-scheduler/insight-runner/.env.example \
+  insight-runner/.env.local
 ```
 
 Recommended local runner values:
@@ -179,19 +170,19 @@ Production runner variables are not read from this directory's `.env.local`.
 They are injected into Lambda by the SAM stack in:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/template.yaml
+semaphor-report-scheduler/template.yaml
 ```
 
 Set deploy-time values in:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/.env
+semaphor-report-scheduler/.env
 ```
 
 using the template:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/.env.example
+semaphor-report-scheduler/.env.example
 ```
 
 Required production values for AI-generated Briefings:
@@ -241,9 +232,9 @@ at the top of this README.
 
 Source-of-truth product and implementation docs live in:
 
-- `/Users/rohit/code/semaphor/semaphor-app/docs/implementation-plans/insight-loop/PRD.md`
-- `/Users/rohit/code/semaphor/semaphor-app/docs/implementation-plans/insight-loop/IMPLEMENTATION-CONTRACT.md`
-- `/Users/rohit/code/semaphor/semaphor-app/docs/implementation-plans/insight-loop/BRIEFINGS-IMPLEMENTATION-CONTRACT.md`
+- `semaphor-app/docs/implementation-plans/insight-loop/PRD.md`
+- `semaphor-app/docs/implementation-plans/insight-loop/IMPLEMENTATION-CONTRACT.md`
+- `semaphor-app/docs/implementation-plans/insight-loop/BRIEFINGS-IMPLEMENTATION-CONTRACT.md`
 
 ## Usage
 
@@ -252,7 +243,7 @@ Source-of-truth product and implementation docs live in:
 Use this flow when you want the dashboard **Create briefing** UI in
 `semaphor-app` to save a Briefing and dispatch **Run now** to this local runner.
 
-1. Add local dispatch env to `/Users/rohit/code/semaphor/semaphor-app/.env.local`:
+1. Add local dispatch env to semaphor-app's `.env`:
 
 ```bash
 BRIEFINGS_RUNNER_URL=http://127.0.0.1:4317
@@ -267,14 +258,14 @@ runner callbacks back to Semaphor App. Restart `semaphor-app` after changing
 2. Start or restart Semaphor App:
 
 ```bash
-cd /Users/rohit/code/semaphor/semaphor-app
+cd semaphor-app
 pnpm dev
 ```
 
 3. Start the local Briefings runner service:
 
 ```bash
-cd /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner
+cd semaphor-report-scheduler/insight-runner
 pnpm serve:watch \
   --port 4317 \
   --provider openai \
@@ -343,13 +334,13 @@ the artifacts. In local development, unless `BRIEFINGS_ARTIFACT_STORAGE=s3` is
 set, those files are written under:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-app/.briefings-artifacts
+semaphor-app/.briefings-artifacts
 ```
 
 The app-stored trace path shape is:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-app/.briefings-artifacts/briefings/{orgId}/{projectId}/{briefingId}/{runId}/package/trace-json.json
+semaphor-app/.briefings-artifacts/briefings/{orgId}/{projectId}/{briefingId}/{runId}/package/trace-json.json
 ```
 
 The same run directory usually also contains `body-markdown.md`,
@@ -359,7 +350,7 @@ The same run directory usually also contains `body-markdown.md`,
 To find the newest app/UI traces:
 
 ```bash
-find /Users/rohit/code/semaphor/semaphor-app/.briefings-artifacts \
+find semaphor-app/.briefings-artifacts \
   -type f -name 'trace-json.json' -print0 \
   | xargs -0 stat -f '%m %Sm %N' \
   | sort -nr | head -20
@@ -377,7 +368,7 @@ grounding evals, grounding smokes, and LLM smokes, are runner filesystem
 outputs. They are written under:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out
+semaphor-report-scheduler/insight-runner/out
 ```
 
 Typical direct-run trace names are `*.trace.json`, with sibling
@@ -385,7 +376,7 @@ Typical direct-run trace names are `*.trace.json`, with sibling
 runner-side traces:
 
 ```bash
-find /Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out \
+find semaphor-report-scheduler/insight-runner/out \
   -type f -name '*.trace.json' -print0 \
   | xargs -0 stat -f '%m %Sm %N' \
   | sort -nr | head -20
@@ -398,7 +389,7 @@ start in `insight-runner/out`.
 ### Briefing Trace Replay
 
 The canonical troubleshooting entry point lives in `semaphor-app`. Use these
-commands from `/Users/rohit/code/semaphor/semaphor-app` instead of hand-rolling
+commands from `semaphor-app` instead of hand-rolling
 runner commands:
 
 ```bash
@@ -415,10 +406,10 @@ another MCP endpoint.
 Replay outputs are still written by this runner package under:
 
 ```text
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/llm-smoke/summary.json
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/llm-smoke/*.trace.json
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/llm-smoke/*.evidence.json
-/Users/rohit/code/semaphor/semaphor-report-scheduler/insight-runner/out/llm-smoke/*.manifest.json
+semaphor-report-scheduler/insight-runner/out/llm-smoke/summary.json
+semaphor-report-scheduler/insight-runner/out/llm-smoke/*.trace.json
+semaphor-report-scheduler/insight-runner/out/llm-smoke/*.evidence.json
+semaphor-report-scheduler/insight-runner/out/llm-smoke/*.manifest.json
 ```
 
 The underlying runner command is `npm run smoke:llm`, but it is an
@@ -439,7 +430,7 @@ Read replay failures in this order:
 Run the deterministic gate before and after fixes:
 
 ```bash
-cd /Users/rohit/code/semaphor/semaphor-app
+cd semaphor-app
 npm run eval:analytics-contract
 ```
 

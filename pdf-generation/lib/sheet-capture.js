@@ -21,7 +21,6 @@ import { assertCaptureWithinCapacity, assertPdfFileSize } from './pdf-capacity.j
 import {
   extractDashboardIdFromUrl,
   getDashboardData,
-  getScheduleDetails,
   parseUrl,
 } from './dashboard-helpers.js';
 
@@ -89,36 +88,20 @@ export function listPrintSheetsFromTemplate(templateSheets) {
 
 /**
  * The dashboard's sheets in order, as a Full dashboard export lists them: the
- * token and dashboard come from the schedule (a scheduled report) or from the
- * view URL (an immediate download). The all-sheets PDF and the all-sheets PNG
- * both read this list (PNG exports PN-SI-13).
+ * token and dashboard come from the view URL. The all-sheets PDF and the
+ * all-sheets PNG both read this list (PNG exports PN-SI-13).
  * @param {string} viewUrl
- * @param {{ scheduleId?: string }} [options]
  * @returns {Promise<PrintSheetRef[]>}
  */
-export async function resolvePrintSheets(viewUrl, options = {}) {
-  let token;
-  let dashboardId;
-  if (options.scheduleId) {
-    const scheduleData = await getScheduleDetails(options.scheduleId);
-    if (!scheduleData.token) {
-      throw new Error('No authentication token found in schedule');
-    }
-    if (!scheduleData.dashboardId) {
-      throw new Error('No dashboard ID found in schedule');
-    }
-    token = scheduleData.token;
-    dashboardId = scheduleData.dashboardId;
-  } else {
-    const { params } = parseUrl(viewUrl);
-    token = params.token;
-    dashboardId = extractDashboardIdFromUrl(viewUrl) || params.dashboardId;
-    if (!token) {
-      throw new Error('No authentication token found in URL');
-    }
-    if (!dashboardId) {
-      throw new Error('No dashboard ID found in URL');
-    }
+export async function resolvePrintSheets(viewUrl) {
+  const { params } = parseUrl(viewUrl);
+  const token = params.token;
+  const dashboardId = extractDashboardIdFromUrl(viewUrl) || params.dashboardId;
+  if (!token) {
+    throw new Error('No authentication token found in URL');
+  }
+  if (!dashboardId) {
+    throw new Error('No dashboard ID found in URL');
   }
 
   const dashboardData = await getDashboardData(dashboardId, token);

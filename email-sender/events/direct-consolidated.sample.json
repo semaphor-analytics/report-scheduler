@@ -1,7 +1,5 @@
 {
   "action": "send_consolidated",
-  "scheduleId": "rule_sample_123",
-  "leaseOwner": "ready-lease-12345",
   "recipients": [
     "user@example.com"
   ],

@@ -482,8 +482,7 @@ cat raw.log | jq -r '.body' | tr ',' '\n' | awk '{printf "%c", $1}' | xxd -r -p 
     "tableMode": "false",
     "pageSize": "Letter",
     "orientation": "landscape",
-    "password": "optional-password",
-    "scheduleId": "sched_123"
+    "password": "optional-password"
   }
 }
 ```
@@ -498,7 +497,6 @@ cat raw.log | jq -r '.body' | tr ',' '\n' | awk '{printf "%c", $1}' | xxd -r -p 
     "tableMode": "true",
     "pageSize": "A4",
     "orientation": "portrait",
-    "scheduleId": "sched_123",
     "reportTitle": "Monthly Sales Report"
   }
 }
@@ -515,8 +513,7 @@ cat raw.log | jq -r '.body' | tr ',' '\n' | awk '{printf "%c", $1}' | xxd -r -p 
     "orientation": "landscape",
     "watermarkEnabled": "true",
     "watermarkText": "CONFIDENTIAL",
-    "headerLogoUrl": "https://example.com/logo.png",
-    "scheduleId": "sched_123"
+    "headerLogoUrl": "https://example.com/logo.png"
   }
 }
 ```
@@ -599,7 +596,6 @@ GET https://[api-id].execute-api.[region].amazonaws.com/Prod/generate?url=https:
 - `watermarkEnabled` (optional): `"true"` to enable watermark
 - `watermarkText` (optional): Text to display as watermark (e.g., "CONFIDENTIAL")
 - `headerLogoUrl` (optional): URL to logo image for header
-- `scheduleId` (optional): Schedule ID for tracking
 - `attachmentMetadata` (optional): JSON with attachment details
 
 ## How It Works

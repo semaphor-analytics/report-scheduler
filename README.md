@@ -10,19 +10,7 @@ AWS SAM application that powers two core capabilities for Semaphor:
 ## Architecture
 
 ```
-Pipeline 1: Scheduled Reports
-  EventBridge (every 60 min)
-       |
-  ScheduleProcessor --> ScheduleDeliveryStateMachine
-       |                    |
-       |                    |-- Map: GeneratePdf (one per attachment)
-       |                    |-- Task: EmailSender (one send per recipient)
-       |                    |-- Task: update-status (success/error)
-       |                    |
-       |  GET /schedules/ready   Uses Puppeteer for PDF/CSV
-       |                    Stores artifacts in S3 (emails/) as private objects
-
-Pipeline 2: Async Exports (Step Functions)
+Pipeline 1: Async Exports (Step Functions)
   semaphor-app (POST /api/v1/exports)
        |
   Step Functions State Machine
@@ -35,7 +23,7 @@ Pipeline 2: Async Exports (Step Functions)
        |
   On Error --> MarkFailed (marks export job as failed)
 
-Pipeline 3: Automation V2 Dispatch
+Pipeline 2: Automation V2 Dispatch
   EventBridge (every 5 min)
        |
   AutomationDispatcher
@@ -46,7 +34,7 @@ Pipeline 3: Automation V2 Dispatch
        |--- POST configured executor endpoints (report/alert)
        |--- POST /api/v1/automations/internal/runs/:id/fail on dispatch errors
 
-Pipeline 4: Insight Runner
+Pipeline 3: Insight Runner
   semaphor-app
        |
        |-- POST /internal/briefing-plans  --> InsightRunnerIngressFunction
@@ -106,7 +94,6 @@ commented out. After copying it to `.env`:
 npm ci --include=dev
 npm run build:pdf-shared
 cd pdf-generation && npm ci && cd ..
-cd schedule-processor && npm ci && cd ..
 cd email-sender && npm ci && cd ..
 cd insight-runner && npm ci && cd ..
 cd chunk-processor && npm ci && cd ..
@@ -272,9 +259,6 @@ This produces a 64-character random string like `a1b2c3d4e5f6...`. Use this as y
 When a Lambda function calls the Semaphor app API, it sends the key in an `X-API-Key` HTTP header. The app compares it against its own `LAMBDA_API_KEY` environment variable. If they don't match, the request is rejected with a 401 error. Semaphor App uses the same `X-API-Key` value when it calls scheduler Function URLs such as the Briefings email sender.
 
 **Protected endpoints:**
-- `GET /api/v1/schedules/ready` — fetch schedules due for processing
-- `GET /api/v1/schedules/[id]/internal` — get schedule details
-- `POST /api/v1/schedules/update-status` — update schedule execution status
 - `GET/PATCH /api/v1/exports/internal/chunks/[chunkId]` — export chunk status
 - `PATCH /api/v1/exports/internal/jobs/[jobId]` — export job status
 - `POST /api/v1/exports/internal/jobs/[jobId]/complete` — mark export complete
@@ -294,10 +278,8 @@ The deployment creates:
 
 | Resource | Purpose |
 |----------|---------|
-| **ScheduleProcessorFunction** | Fetches ready schedules every 60 minutes |
-| **ScheduleDeliveryStateMachine** | Orchestrates per-schedule attachment generation and per-recipient email delivery |
 | **GeneratePdfFunction** | Generates PDFs/CSVs using Puppeteer (has public Function URL) |
-| **EmailSenderFunction** | Sends one report email per recipient (`SES` or `EXTERNAL` mode) and updates schedule status |
+| **EmailSenderFunction** | Sends one report email per recipient (`SES` or `EXTERNAL` mode) |
 | **ResendProviderFunction** | External provider endpoint (Function URL) that sends email via Resend |
 | **InsightRunnerIngressFunction** | Function URL for Briefing preview plans and async run acceptance |
 | **InsightRunnerWorkerFunction** | Runs generated-analysis Briefings and calls Semaphor App progress/complete/fail callbacks |
@@ -309,7 +291,6 @@ The deployment creates:
 | **AutomationStateMachine** | Step Functions state machine for Automation V2 execution with error handling |
 | **ExportStateMachine** | Step Functions state machine orchestrating the export pipeline |
 | **S3 Bucket** | Stores generated reports (`pdfs/`, `emails/`) and export files (`exports/`) |
-| **EventBridge Rule** | Triggers schedule processing every 60 minutes |
 | **AutomationDispatchRule** | Triggers Automation V2 dispatcher every 5 minutes (state parameterized; enabled by default) |
 | **IAM Roles** | Least-privilege roles for each function |
 
@@ -369,7 +350,6 @@ For detailed SES setup instructions, see [SES-SETUP.md](SES-SETUP.md)
 npm ci --include=dev
 npm run build:pdf-shared
 cd pdf-generation && npm ci && cd ..
-cd schedule-processor && npm ci && cd ..
 cd email-sender && npm ci && cd ..
 cd chunk-processor && npm ci && cd ..
 cd compaction-processor && npm ci && cd ..
@@ -439,8 +419,6 @@ After deployment, these outputs are available:
 | `EmailSenderFunctionUrl` | Function URL for signed Briefing email delivery requests |
 | `ResendProviderFunctionUrl` | Function URL for same-stack Resend provider |
 | `ResendProviderFunctionArn` | ARN of same-stack Resend provider |
-| `ScheduleProcessorFunctionArn` | ARN of Schedule Processor function |
-| `ScheduleDeliveryStateMachineArn` | ARN of Scheduled Report Delivery state machine |
 | `AutomationDispatcherFunctionArn` | ARN of Automation V2 Dispatcher function |
 | `AutomationExecutorFunctionArn` | ARN of Automation V2 Executor function |
 | `AutomationStateMachineArn` | ARN of Automation V2 State Machine |
@@ -481,7 +459,6 @@ sam list stack-outputs --stack-name semaphor-report-scheduler
   npm ci --include=dev
   npm run build:pdf-shared
   cd pdf-generation && npm ci && cd ..
-  cd schedule-processor && npm ci && cd ..
   cd email-sender && npm ci && cd ..
   cd chunk-processor && npm ci && cd ..
   cd compaction-processor && npm ci && cd ..
@@ -498,7 +475,7 @@ sam list stack-outputs --stack-name semaphor-report-scheduler
 - Check IAM permissions for CloudFormation, Lambda, S3, Step Functions, States
 
 **Scheduled Reports Not Running**
-- Check CloudWatch Logs: `sam logs -n ScheduleProcessorFunction --stack-name semaphor-report-scheduler --tail`
+- Check CloudWatch Logs: `sam logs -n AutomationDispatcherFunction --stack-name semaphor-report-scheduler --tail`
 - Verify `SEMAPHOR_APP_URL` and `LAMBDA_API_KEY` are correct
 
 **Automation V2 Dispatcher Not Running**
@@ -545,7 +522,6 @@ View Lambda logs in CloudWatch:
 
 ```bash
 # Scheduled reports
-sam logs -n ScheduleProcessorFunction --stack-name semaphor-report-scheduler --tail
 sam logs -n GeneratePdfFunction --stack-name semaphor-report-scheduler --tail
 sam logs -n EmailSenderFunction --stack-name semaphor-report-scheduler --tail
 sam logs -n ResendProviderFunction --stack-name semaphor-report-scheduler --tail

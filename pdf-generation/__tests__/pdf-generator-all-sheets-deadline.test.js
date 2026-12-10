@@ -15,7 +15,6 @@ vi.mock('../lib/dashboard-helpers.js', () => ({
   parseUrl: () => ({ params: { token: 't' } }),
   extractDashboardIdFromUrl: () => 'd_1',
   getDashboardData: async () => ({ sheets: [{ id: 's1', title: 'One' }, { id: 's2', title: 'Two' }] }),
-  getScheduleDetails: vi.fn(),
   getCurrentSheetId: vi.fn(),
 }));
 vi.mock('../lib/sheet-capture.js', async (importOriginal) => ({
