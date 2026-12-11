@@ -22,7 +22,7 @@ nothing here is deployed.
 
 1. **Build the page.** A production build of
    `react-semaphor/document-print-dev.html` (see its
-   [README](../../../react-semaphor/src/dev/document-print/README.md)), as the
+   [README](../../../semaphor-app/packages/react-semaphor/src/dev/document-print/README.md)), as the
    print route runs one. The page draws a real Document with the package's own
    code; a fetch shim inside it answers every API call with generated rows
    numbered `R00001` upward.
@@ -52,7 +52,8 @@ nothing here is deployed.
 
 ## Before you start
 
-- `npm install` in `pdf-generation/` and in `../react-semaphor`.
+- `npm install` in `pdf-generation/` and in `../semaphor-app` (its workspace
+  install covers `packages/react-semaphor`).
 - The worker's generated adapters: `npm run build:pdf-shared:local` from this
   repo's root (the PDF worker's `pretest` also builds them).
 - Desktop Chrome: the macOS app by default; elsewhere pass `--chrome` or set

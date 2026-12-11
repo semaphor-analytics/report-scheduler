@@ -1,5 +1,4 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,10 +12,9 @@ import {
   serializeXlsxSheet,
 } from 'react-semaphor/format-utils';
 import { runLocalChunkedExport } from '../lib/local-chunked-export-runner.js';
+// The workbook reader: pdf-generation's own zip dependency.
+import { strFromU8, unzipSync } from 'fflate';
 
-// The workbook reader comes with react-semaphor (its zip dependency).
-const requireFromPackage = createRequire(import.meta.resolve('react-semaphor/format-utils'));
-const { unzipSync, strFromU8 } = requireFromPackage('fflate');
 
 /**
  * Background Excel for Table and Detail Table, end to end on one machine

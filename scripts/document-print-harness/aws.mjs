@@ -40,7 +40,7 @@ Options for run and smoke:
   --case <name>           one case: ${Object.keys(CAPACITY_CASES).join(', ')}
   --cold <n>              cold runs per case (a new sandbox each), default 3
   --warm <n>              warm runs per case after the cold ones, default 3
-  --react-semaphor <dir>  the checkout to build the dev pages from (build; default ../react-semaphor)
+  --react-semaphor <dir>  the checkout to build the dev pages from (build; default ../semaphor-app/packages/react-semaphor)
   --lift-page-cap         build: the dev pages' PDF page cap lifted, to measure a Document past it
 `;
 
@@ -97,7 +97,7 @@ function directorySizeMb(dir) {
 // ---------------------------------------------------------------- build
 
 async function build() {
-  const reactSemaphor = path.resolve(values['react-semaphor'] ?? path.join(SCHEDULER_ROOT, '../react-semaphor'));
+  const reactSemaphor = path.resolve(values['react-semaphor'] ?? path.join(SCHEDULER_ROOT, '../semaphor-app/packages/react-semaphor'));
   fs.rmSync(FUNCTION_DIR, { recursive: true, force: true });
   fs.mkdirSync(FUNCTION_DIR, { recursive: true });
 

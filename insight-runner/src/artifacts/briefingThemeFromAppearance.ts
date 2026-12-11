@@ -7,8 +7,8 @@ import type { PartialReportTheme } from "./reportTheme.js";
 // (e.g. "react-semaphor/briefing-theme") to share the canonical types.
 //
 // Source of truth for AppearanceSpec:
-//   react-semaphor/src/lib/appearance/types.ts
-//   react-semaphor/src/lib/appearance/defaults.ts
+//   semaphor-app/packages/react-semaphor/src/lib/appearance/types.ts
+//   semaphor-app/packages/react-semaphor/src/lib/appearance/defaults.ts
 
 export type BriefingAppearanceColorTokens = Partial<{
   background: string;

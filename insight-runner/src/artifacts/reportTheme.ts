@@ -28,7 +28,7 @@ export interface ReportTheme {
 }
 
 // Defaults are anchored to semaphor-app/brand/BRAND.md and the AppearanceSpec
-// defaults in react-semaphor/src/lib/appearance/defaults.ts. When tenant
+// defaults in semaphor-app/packages/react-semaphor/src/lib/appearance/defaults.ts. When tenant
 // branding is available, derive a theme via briefingThemeFromAppearance()
 // instead of overriding fields ad hoc.
 export const defaultReportTheme: ReportTheme = {

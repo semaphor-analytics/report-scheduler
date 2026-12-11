@@ -5,36 +5,16 @@
 // audits and fix list rules for Node, and the viewers' sandbox host as a
 // browser script the worker injects into the page it renders in.
 //
-//   --source=package    the installed react-semaphor; deploys use this, so the
-//                       installed version must include the module.
-//   --source=workspace  the sibling ../react-semaphor checkout, for checking
-//                       unreleased changes locally.
-//   --source=auto       the sibling checkout when present, else the package;
-//                       tests and local runs use this.
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// --source=package|workspace|auto: see scripts/react-semaphor-source.mjs.
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
+import { reactSemaphorSource, schedulerRoot } from './react-semaphor-source.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const specifier = 'react-semaphor/extensions';
-const workspaceEntry = resolve(root, '../react-semaphor/src/shared/extensions/index.ts');
-
-const sourceArg = process.argv.find((arg) => arg.startsWith('--source='));
-const requested = sourceArg ? sourceArg.slice('--source='.length) : 'package';
-if (!['package', 'workspace', 'auto'].includes(requested)) {
-  console.error(`Unknown --source "${requested}"; use package, workspace or auto.`);
-  process.exit(1);
-}
-const source = requested === 'auto' ? (existsSync(workspaceEntry) ? 'workspace' : 'package') : requested;
-if (source === 'workspace' && !existsSync(workspaceEntry)) {
-  console.error(`No react-semaphor checkout at ${workspaceEntry}.`);
-  process.exit(1);
-}
-const alias = source === 'workspace' ? { [specifier]: workspaceEntry } : {};
+const root = schedulerRoot;
+const { source, alias: sourceAlias } = reactSemaphorSource();
+const alias = sourceAlias('react-semaphor/extensions');
 // The page only needs the runner and the host under it.
-const runnerAlias =
-  source === 'workspace' ? { [specifier]: resolve(root, '../react-semaphor/src/shared/extensions/check-runner.ts') } : {};
+const runnerAlias = sourceAlias('react-semaphor/extensions', 'src/shared/extensions/check-runner.ts');
 
 // The host for the page: one browser script, returned as text.
 const runner = await build({

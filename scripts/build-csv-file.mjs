@@ -10,39 +10,14 @@
 //                     content types, the image size and scale rule; PNG
 //                     exports SPEC §2.1 to §2.3).
 //
-//   --source=package    the installed react-semaphor; deploys use this.
-//   --source=workspace  the sibling ../react-semaphor checkout, for checking
-//                       unreleased contract changes locally.
-//   --source=auto       the sibling checkout when present, else the package;
-//                       tests and local runs use this.
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// --source=package|workspace|auto: see scripts/react-semaphor-source.mjs.
+import { resolve } from 'node:path';
 import { build } from 'esbuild';
+import { reactSemaphorSource, schedulerRoot } from './react-semaphor-source.mjs';
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const specifier = 'react-semaphor/format-utils';
-const workspaceEntry = resolve(
-  root,
-  '../react-semaphor/src/shared/format-utils/exporters/index.ts',
-);
-
-const sourceArg = process.argv.find((arg) => arg.startsWith('--source='));
-const requested = sourceArg ? sourceArg.slice('--source='.length) : 'package';
-if (!['package', 'workspace', 'auto'].includes(requested)) {
-  console.error(`Unknown --source "${requested}"; use package, workspace or auto.`);
-  process.exit(1);
-}
-const source =
-  requested === 'auto'
-    ? existsSync(workspaceEntry)
-      ? 'workspace'
-      : 'package'
-    : requested;
-if (source === 'workspace' && !existsSync(workspaceEntry)) {
-  console.error(`No react-semaphor checkout at ${workspaceEntry}.`);
-  process.exit(1);
-}
+const root = schedulerRoot;
+const { source, alias: sourceAlias } = reactSemaphorSource();
+const alias = sourceAlias('react-semaphor/format-utils', 'src/shared/format-utils/exporters/index.ts');
 
 for (const adapter of ['csv-file', 'rendered-file']) {
   await build({
@@ -54,7 +29,7 @@ for (const adapter of ['csv-file', 'rendered-file']) {
     target: 'node20',
     treeShaking: true,
     logLevel: 'warning',
-    ...(source === 'workspace' ? { alias: { [specifier]: workspaceEntry } } : {}),
+    alias,
   });
 }
 console.log(`Built the CSV and rendered file contract adapters from the ${source}.`);

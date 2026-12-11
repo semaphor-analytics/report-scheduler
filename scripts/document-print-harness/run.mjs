@@ -48,7 +48,7 @@ How to run it:
 
 What to run it against:
   --worker <dir>          the pdf-generation folder (default: this repo's)
-  --react-semaphor <dir>  the react-semaphor checkout to build the page from (default: ../react-semaphor)
+  --react-semaphor <dir>  the react-semaphor checkout to build the page from (default: ../semaphor-app/packages/react-semaphor)
   --no-build              reuse that checkout's last page build
   --chrome <path>         desktop Chrome (default: CHROME_PATH, else the macOS app)
   --keep-pdf              keep each PDF next to its result
@@ -105,7 +105,7 @@ if (!['worker', 'lifted'].includes(limits)) fail('--limits takes worker or lifte
 if (values.lambda && cpu > 1) fail('--cpu is desktop only; the Lambda image runs at the CPU it gets.');
 
 const workerDir = path.resolve(values.worker ?? path.join(SCHEDULER_ROOT, 'pdf-generation'));
-const reactSemaphorDir = path.resolve(values['react-semaphor'] ?? path.join(SCHEDULER_ROOT, '../react-semaphor'));
+const reactSemaphorDir = path.resolve(values['react-semaphor'] ?? path.join(SCHEDULER_ROOT, '../semaphor-app/packages/react-semaphor'));
 const outRoot = path.join(HARNESS_DIR, 'out');
 const pageDir = path.join(outRoot, 'page', path.basename(reactSemaphorDir));
 const runDir = path.join(outRoot, 'runs', new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
